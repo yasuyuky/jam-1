@@ -163,6 +163,82 @@ static void make_set(void) {
     assert(!jam_dirty);
 }
 
+static int send(unsigned cmd, unsigned id, unsigned offset, const uint8_t *body, unsigned n) {
+    uint8_t frame[8 + 2 * W_CHUNK] = {0x7d, 'J', '1', 1, cmd, id, offset % 128, offset / 128};
+    for (unsigned i = 0; i < n; i++) {
+        frame[8 + 2 * i] = body[i] >> 4;
+        frame[9 + 2 * i] = body[i] & 15;
+    }
+    answer_size = 0;
+    assert(panel_wire(frame, 8 + 2 * n) && answer_size >= 11 && answer[0] == 0xf0 &&
+           answer[answer_size - 1] == 0xf7);
+    assert(answer[5] == (cmd | 64) && answer[6] == id);
+    return answer[9];
+}
+
+static void check_files(void) {
+    uint8_t original[MAX_FILE], disk[MAX_FILE], changed[MAX_FILE];
+    unsigned n = jam_encode(original, sizeof original);
+    assert(n && send(W_HELLO, 1, 0, NULL, 0) == 0);
+    assert(send(W_SNAPSHOT, 1, 0, NULL, 0) == 0);
+    assert(answer[10] + 128u * answer[11] == n);
+    for (unsigned i = 0; i < n; i += W_CHUNK) {
+        assert(send(W_READ, 1, i, NULL, 0) == 0);
+        unsigned k = n - i < W_CHUNK ? n - i : W_CHUNK;
+        assert(answer_size == (int)(11 + 2 * k));
+        for (unsigned j = 0; j < k; j++)
+            disk[i + j] = answer[10 + j * 2] * 16 + answer[11 + j * 2];
+    }
+    assert(!memcmp(original, disk, n));
+    jam_init();
+    load_saved();
+    assert((unsigned)jam_encode(changed, sizeof changed) == n && !memcmp(original, changed, n));
+    jam_start(JAM_LIVE);
+    assert(send(W_BEGIN, 2, n, NULL, 0) == JAM_BUSY);
+    jam_stop();
+    assert(!send(W_BEGIN, 2, n, NULL, 0));
+    assert(!send(W_WRITE, 2, 0, original, W_CHUNK));
+    assert(send(W_COMMIT, 2, n, NULL, 0) == JAM_INVALID);
+    jam_init();
+    load_saved();
+    assert((unsigned)jam_encode(changed, sizeof changed) == n && !memcmp(original, changed, n));
+    strcpy(jam_set.name, "Restored Jam");
+    assert((unsigned)jam_encode(changed, sizeof changed) == n);
+    for (int attempt = 0; attempt < 3; attempt++) {
+        assert(!send(W_BEGIN, 3, n, NULL, 0));
+        memcpy(disk, changed, n);
+        if (attempt == 0)
+            disk[100] ^= 1;
+        if (attempt == 1)
+            host_cut = 2;
+        for (unsigned i = 0; i < n; i += W_CHUNK) {
+            unsigned k = n - i > W_CHUNK ? W_CHUNK : n - i;
+            assert(!send(W_WRITE, 3, i, disk + i, k));
+            assert(!send(W_WRITE, 3, i, disk + i, k));
+        }
+        assert(send(W_COMMIT, 3, n, NULL, 0) == (attempt == 2 ? JAM_OK : JAM_INVALID));
+        if (attempt == 2)
+            assert(!send(W_COMMIT, 3, n, NULL, 0));
+        host_cut = -1;
+        host_dead = 0;
+        jam_init();
+        load_saved();
+        assert((unsigned)jam_encode(disk, sizeof disk) == n);
+        assert(!memcmp(disk, attempt == 2 ? changed : original, n));
+    }
+    disk[4] = 2;
+    JamSet temp;
+    assert(!jam_decode(disk, n, &temp));
+    jam_start(JAM_SET);
+    unsigned total = 0;
+    while (jam_playing && total <= 4u * PHRASE) {
+        jam_clock();
+        total++;
+    }
+    assert(total == 4u * PHRASE + 1 && !jam_playing);
+    assert(host_flash_xruns == 0);
+}
+
 static void little(FILE *f, unsigned x, int n) {
     while (n--) {
         fputc(x & 255, f);
@@ -235,12 +311,40 @@ static void check_boundaries(void) {
     assert(jam_capture(-1, NULL) == JAM_OVERFLOW && !jam_take(0));
 }
 
+static void wire_stdio(void) {
+    char line[512];
+    uint8_t raw[256];
+    jam_init();
+    load_saved();
+    while (fgets(line, sizeof line, stdin)) {
+        unsigned n = 0;
+        while (n < sizeof raw && line[2 * n] && line[2 * n] != '\n') {
+            unsigned byte;
+            if (sscanf(line + 2 * n, "%2x", &byte) != 1)
+                break;
+            raw[n++] = (uint8_t)byte;
+        }
+        answer_size = 0;
+        if (n >= 2 && raw[0] == 240 && raw[n - 1] == 247)
+            panel_wire(raw + 1, n - 2);
+        for (int i = 0; i < answer_size; i++)
+            printf("%02x", answer[i]);
+        puts("");
+        fflush(stdout);
+    }
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--wire")) {
+        wire_stdio();
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--test")) {
         make_set();
+        check_files();
         check_boundaries();
         check_phrase_hold();
-        puts("PASS: panel capture, synth event log, bass lock, and order");
+        puts("PASS: panel capture, synth event log, bass lock, order, flash and USB round trips");
         return 0;
     }
     if (argc == 3 && !strcmp(argv[1], "--demo")) {

@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import {readFile, mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {execFileSync} from "node:child_process";
+import {spawn, execFileSync} from "node:child_process";
+import {createInterface} from "node:readline";
+import {SetPort} from "../web/usb.mjs";
 
 const host = new URL("../build/jam-host",import.meta.url).pathname;
 const temp = await mkdtemp(join(tmpdir(),"jam-set-"));
@@ -67,4 +69,23 @@ test("browser opens the device file, renders audio, and rejects a broken import 
   assert.equal(c.status(0),0);
   assert(squares/(elapsed*2)>0.0001 && peak<8388607);
   assert(rendered.equals(referenceAudio),"browser playback differs from the host WAV");
+});
+
+test("Mac SysEx client reads and writes a real firmware session",async t=>{
+  const process=spawn(host,["--wire"]);
+  t.after(()=>process.stdin.end());
+  const input=new EventTarget();
+  createInterface({input:process.stdout}).on("line",line=>{
+    const event=new Event("midimessage");
+    event.data=Uint8Array.from(Buffer.from(line,"hex"));
+    input.dispatchEvent(event);
+  });
+  const output={send(frame) {process.stdin.write(Buffer.from(frame).toString("hex")+"\n");}};
+  const port=new SetPort(input,output);
+  await port.request(1);
+  await port.send(reference);
+  assert.deepEqual(await port.read(),reference);
+  const corrupt=reference.slice(); corrupt[100]^=1;
+  await assert.rejects(port.send(corrupt),/Invalid set/);
+  assert.deepEqual(await port.read(),reference);
 });
