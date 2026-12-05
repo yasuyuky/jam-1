@@ -6,6 +6,7 @@ import {join} from "node:path";
 import {spawn, execFileSync} from "node:child_process";
 import {createInterface} from "node:readline";
 import {SetPort} from "../web/usb.mjs";
+import {midiFile} from "../web/midi.mjs";
 
 const host = new URL("../build/jam-host",import.meta.url).pathname;
 const temp = await mkdtemp(join(tmpdir(),"jam-set-"));
@@ -88,4 +89,39 @@ test("Mac SysEx client reads and writes a real firmware session",async t=>{
   const corrupt=reference.slice(); corrupt[100]^=1;
   await assert.rejects(port.send(corrupt),/Invalid set/);
   assert.deepEqual(await port.read(),reference);
+});
+
+test("MIDI expands the order into three instrument tracks on a 96 PPQ clock",()=>{
+  const bytes=Buffer.from(midiFile(reference));
+  assert.equal(bytes.toString("ascii",0,4),"MThd");
+  assert.equal(bytes.readUInt16BE(8),1);
+  assert.equal(bytes.readUInt16BE(10),4);
+  assert.equal(bytes.readUInt16BE(12),96);
+  let at=14;
+  const names=[],counts=[];
+  for(let i=0;i<4;i++) {
+    assert.equal(bytes.toString("ascii",at,at+4),"MTrk");
+    const end=at+8+bytes.readUInt32BE(at+4);
+    at+=8; let tick=0,notes=0;
+    while(at<end) {
+      let delay=0,byte;
+      do {byte=bytes[at++];delay=delay*128+(byte&127);} while(byte&128);
+      tick+=delay;
+      const status=bytes[at++];
+      if(status===255) {
+        const type=bytes[at++],len=bytes[at++];
+        if(type===3) names.push(bytes.toString("ascii",at,at+len));
+        if(type===81) assert.equal(bytes.readUIntBE(at,3),Math.round(60000000/104));
+        at+=len;
+      } else {
+        if(status>>4===9) {assert.equal(status&15,[9,0,1][i-1]);notes++;}
+        at+=(status>>4)===12?1:2;
+      }
+    }
+    assert.equal(tick,6144);
+    counts.push(notes);
+  }
+  assert.equal(at,bytes.length);
+  assert.deepEqual(names,["JAM-1","Drums","Bass","Keys"]);
+  assert(counts.slice(1).every(n=>n>20));
 });
