@@ -1,0 +1,12 @@
+import {readFile,writeFile} from "node:fs/promises";
+import {midiFile} from "../web/midi.mjs";
+const [source,target]=process.argv.slice(2);
+if(!source || !target) throw Error("Usage: node tools/export-midi.mjs SET.jam1 OUT.mid");
+const {instance}=await WebAssembly.instantiate(await readFile(new URL("../build/web/jam.wasm",import.meta.url)));
+const core=instance.exports;
+core.jam_init();
+const bytes=await readFile(source);
+if(bytes.length>9000) throw Error("Set too large");
+new Uint8Array(core.memory.buffer,core.file_ptr(),bytes.length).set(bytes);
+if(!core.restore(bytes.length)) throw Error("Invalid JAM-1 set");
+await writeFile(target,midiFile(bytes));
