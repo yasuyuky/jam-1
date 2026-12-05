@@ -1,0 +1,408 @@
+#include "jam.h"
+
+JamSet jam_set JAM_POOL;
+uint32_t jam_bar;
+uint16_t jam_tick;
+uint8_t jam_playing, jam_dirty, jam_locks, jam_knobs[4];
+int jam_mode, jam_pending, jam_source;
+enum { NO_QUEUE = -2, HISTORY = 9, CARRIES = 12 };
+enum { RIFF_REPEAT, RIFF_REST, RIFF_OCTAVE, RIFF_APPROACH };
+typedef struct {
+    JamBar state;
+    JamEvent notes[MAX_EVENTS], carry[CARRIES];
+    uint16_t count;
+    uint8_t ncarry, overflow, pinned, cut;
+} HistoryBar;
+
+static HistoryBar history[HISTORY] JAM_POOL;
+static uint8_t recent[5], filled, phrase_bar, order_pos, style, bass_ending;
+static uint32_t next_tick, random_state;
+static unsigned cursor, bass_steps;
+#ifdef JAM_TRACE
+void jam_trace(const JamEvent *e, const JamBar *bar);
+#endif
+static JamBar current;
+static const JamTake *playing_take;
+static int resume_source;
+static uint8_t applied[4];
+static uint8_t limit(int v) { return v < 0 ? 0 : v > 127 ? 127 : (uint8_t)v; }
+
+const JamTake *jam_take(int slot) {
+    return (unsigned)slot < 2 && jam_set.used[slot] ? &jam_set.takes[jam_set.slot[slot]] : 0;
+}
+
+void jam_reset_transport(void) {
+    jam_stop();
+    jam_bar = 0;
+    jam_tick = 0;
+    jam_mode = JAM_LIVE;
+    jam_source = resume_source = JAM_LIVE;
+    playing_take = 0;
+    jam_pending = NO_QUEUE;
+    jam_locks = 0;
+    filled = 0;
+    jam_release();
+}
+
+void jam_init(void) {
+    jam_set = (JamSet){.name = "Evening Jam", .bpm = 104, .root = 2, .slot = {0, 1}};
+    jam_knobs[PULSE] = 32;
+    jam_knobs[ENERGY] = 72;
+    jam_knobs[VARY] = 64;
+    jam_knobs[ECHO] = 28;
+    random_state = 0x4a414d31u;
+    jam_dirty = 0;
+    jam_sound_init();
+    jam_reset_transport();
+}
+
+void jam_mix_seed(uint32_t entropy) { random_state ^= entropy; }
+
+void jam_stop(void) {
+    jam_playing = 0;
+    jam_pending = NO_QUEUE;
+    jam_release();
+}
+
+void jam_start(int mode) {
+    if (mode == JAM_SET && !jam_set.count)
+        return;
+    if ((unsigned)mode < 2 && !jam_take(mode))
+        return;
+    jam_stop();
+    filled = 0;
+    next_tick = 0;
+    jam_bar = jam_tick = order_pos = phrase_bar = style = 0;
+    bass_ending = RIFF_REPEAT;
+    jam_mode = mode;
+    if (mode >= 0)
+        jam_source = mode == JAM_SET ? jam_set.order[0] : mode;
+    for (int k = 0; k < 4; ++k)
+        applied[k] = jam_knobs[k];
+    jam_audio_clock_reset();
+    jam_playing = 1;
+}
+
+int jam_queue(int mode) {
+    if (mode < JAM_LIVE || mode > 1)
+        return JAM_INVALID;
+    if (mode >= 0 && !jam_take(mode))
+        return JAM_EMPTY;
+    if (!jam_playing)
+        jam_start(mode);
+    else {
+        if (mode == JAM_LIVE)
+            resume_source = jam_pending >= 0 ? jam_pending : jam_source;
+        jam_pending = mode;
+    }
+    return JAM_OK;
+}
+
+int jam_lock(int part) {
+    if ((unsigned)part >= 3 || !jam_take(jam_pending >= 0 ? jam_pending : jam_source))
+        return JAM_EMPTY;
+    jam_locks ^= 1u << part;
+    return JAM_OK;
+}
+
+void jam_knob(int k, int value) {
+    if ((unsigned)k < 4)
+        jam_knobs[k] = limit(value);
+}
+
+int jam_order(int slot) {
+    if (jam_playing)
+        return JAM_BUSY;
+    if (slot < 0) {
+        if (!jam_set.count)
+            return JAM_EMPTY;
+        --jam_set.count;
+    } else {
+        if (!jam_take(slot))
+            return JAM_EMPTY;
+        if (jam_set.count == MAX_ORDER)
+            return JAM_FULL;
+        jam_set.order[jam_set.count++] = (uint8_t)slot;
+    }
+    jam_dirty |= 4;
+    return JAM_OK;
+}
+
+static void remember(HistoryBar *bar, JamEvent event) {
+    if (bar->count == MAX_EVENTS)
+        bar->overflow = 1;
+    else
+        bar->notes[bar->count++] = event;
+}
+
+static unsigned lock_mask(void) { return jam_mode == JAM_LIVE ? jam_locks : 7u; }
+
+static void bar_start(int cut) {
+    unsigned free_id = 0;
+    for (; free_id < HISTORY; ++free_id) {
+        int used = history[free_id].pinned;
+        for (int i = 0; i < filled && i < 4; ++i)
+            used |= recent[i] == free_id;
+        if (!used)
+            break;
+    }
+    HistoryBar *newbar = &history[free_id];
+    newbar->count = newbar->overflow = newbar->ncarry = 0;
+    newbar->cut = cut;
+    if (filled) {
+        HistoryBar *last = &history[recent[0]];
+        for (unsigned i = 0; i < last->ncarry + last->count; ++i) {
+            JamEvent e = i < last->ncarry ? last->carry[i] : last->notes[i - last->ncarry];
+            if ((e.part == BASS || e.part == KEYS) && e.tick + e.length > BAR) {
+                if (cut)
+                    continue;
+                e.length -= BAR - e.tick;
+                e.tick = 0;
+                if (newbar->ncarry == CARRIES)
+                    newbar->overflow = 1;
+                else
+                    newbar->carry[newbar->ncarry++] = e;
+            }
+        }
+    }
+    for (int i = 4; i; --i)
+        recent[i] = recent[i - 1];
+    recent[0] = (uint8_t)free_id;
+    if (filled < 5)
+        ++filled;
+
+    const JamTake *take = playing_take = jam_take(jam_source);
+    if (!phrase_bar && jam_mode == JAM_LIVE) {
+        applied[PULSE] = jam_knobs[PULSE];
+        applied[VARY] = jam_knobs[VARY];
+        if (applied[VARY]) {
+            random_state = random_state * 1664525u + 1013904223u;
+            unsigned roll = random_state >> 24;
+            bass_ending = roll >= 2u * applied[VARY] ? RIFF_REPEAT
+                        : roll % 3u == 0             ? RIFF_REST
+                        : roll & 1u                  ? RIFF_OCTAVE
+                                                     : RIFF_APPROACH;
+            style = ((jam_bar - 1u) / 4u) % 4u;
+        }
+    }
+    applied[ENERGY] = jam_knobs[ENERGY];
+    applied[ECHO] = jam_knobs[ECHO];
+    current = (JamBar){.patch = {0, 1, 2},
+                       .level = {100, 104, 88},
+                       .tone = {72, 55, 78},
+                       .chord = phrase_bar / 2,
+                       .riff_bar = phrase_bar % 2};
+    for (int k = 0; k < 4; ++k)
+        current.knobs[k] = applied[k];
+    current.patch[KEYS] = applied[PULSE] >= 80 ? 5 : style == 2 ? 4 : applied[ENERGY] < 50 ? 3 : 2;
+    if (take && lock_mask()) {
+        const JamBar *saved = &take->bars[phrase_bar];
+        current.chord = saved->chord;
+        current.riff_bar = saved->riff_bar;
+        for (int p = 0; p < 3; ++p)
+            if (lock_mask() & (1u << p)) {
+                current.patch[p] = saved->patch[p];
+                current.level[p] = saved->level[p];
+                current.tone[p] = saved->tone[p];
+            }
+        if (lock_mask() & (1u << KEYS))
+            current.knobs[ECHO] = saved->knobs[ECHO];
+        if (jam_mode != JAM_LIVE)
+            for (int k = 0; k < 4; ++k)
+                current.knobs[k] = saved->knobs[k];
+    }
+    cursor = 0;
+    if (take)
+        while (cursor < take->count && take->events[cursor].tick < phrase_bar * BAR)
+            ++cursor;
+    bass_steps = current.riff_bar ? 0x4509u : 0x1489u;
+    if (bass_ending == RIFF_REST)
+        bass_steps &= 0x0fffu;
+    if (take && (lock_mask() & (1u << BASS))) {
+        bass_steps = 0;
+        for (unsigned n = cursor; n < take->count; ++n) {
+            const JamEvent *e = &take->events[n];
+            if (e->tick >= (phrase_bar + 1u) * BAR)
+                break;
+            if (e->part == BASS)
+                bass_steps |= 1u << ((e->tick % BAR) / 24);
+        }
+    }
+    newbar->state = current;
+    jam_sound_bar(&current);
+}
+
+static void sound_event(JamEvent e) {
+    if (e.part == CONTROL)
+        current.knobs[e.note] = e.velocity;
+    e.tick = jam_tick;
+    remember(&history[recent[0]], e);
+    jam_note(&e, &current);
+#ifdef JAM_TRACE
+    jam_trace(&e, &current);
+#endif
+}
+
+static void hit(int part, int note, int vel, int length) {
+    if (!(lock_mask() & (1u << part)))
+        sound_event((JamEvent){jam_tick, (uint16_t)length, part, note, limit(vel), 0});
+}
+
+static void play_step(int step) {
+    const int energy = current.knobs[ENERGY], pulse = current.knobs[PULSE];
+    const int accent = 1 << step;
+    const unsigned riff = bass_steps;
+    const int fill = phrase_bar == 3 && step >= 12 && style == 3 && energy >= 48;
+    const int root = 36 + jam_set.root + (current.chord ? 5 : 0);
+    if (riff & accent) {
+        int degree = step == 7 || step == 10 ? 7 : 0;
+        if (step >= 12 && current.riff_bar)
+            degree = bass_ending == RIFF_OCTAVE ? 12 : bass_ending == RIFF_APPROACH ? -2 : 0;
+        hit(BASS, root + degree, step ? 90 : 114, step == 0 ? 62 : 29);
+    }
+    if (step == 0 || (pulse >= 80 ? step % 4 == 0 : (riff & accent) && (step == 7 || step == 10)))
+        hit(DRUMS, 36, step ? 98 : 116, 18);
+    if (step == 4 || step == 12)
+        hit(DRUMS, 38, 105, 16);
+    if ((step % 2 == 0 && (energy >= 28 || step % 4 == 2)) || (energy > 94 && step % 4 == 3))
+        hit(DRUMS, energy > 80 && step % 4 == 2 ? 46 : 42, step % 4 ? 69 : 85, 12);
+    if (fill && step > 12)
+        hit(DRUMS, step == 15 ? 45 : 38, 45 + (step - 12) * 14, 12);
+    if (!fill && !(riff & accent) && !(style == 2 && energy < 50)) {
+        if ((step == 2 || step == 6 || (step == 14 && energy >= 60)) &&
+            (energy >= 42 || step == 6)) {
+            int key = 60 + jam_set.root;
+            const int intervals[2][4] = {{-2, 2, 3, 7}, {-3, 2, 3, 7}};
+            for (int n = 0; n < 4; ++n)
+                hit(KEYS, key + intervals[current.chord][n], 73 + n * 3,
+                    pulse >= 80                 ? 16
+                    : step == 14 && energy < 78 ? 60
+                                                : 32);
+        } else if (style == 2 && current.riff_bar && step % 4 == 1)
+            hit(KEYS, 72 + jam_set.root + (step < 8 ? 5 : 3), 82, 28);
+    }
+}
+
+void jam_clock(void) {
+    if (!jam_playing)
+        return;
+    jam_tick = next_tick % BAR;
+    if (!jam_tick) {
+        ++jam_bar;
+        int cut = 0;
+        if (next_tick)
+            phrase_bar = (phrase_bar + 1u) % 4u;
+        if (jam_pending != NO_QUEUE) {
+            jam_mode = jam_pending;
+            jam_source = jam_mode >= 0 ? jam_mode : resume_source;
+            if (jam_mode == JAM_LIVE && jam_take(jam_source)) {
+                const JamBar *base = &jam_take(jam_source)->bars[0];
+                for (int k = 0; k < 4; ++k)
+                    jam_knobs[k] = base->knobs[k];
+            }
+            jam_pending = NO_QUEUE;
+            phrase_bar = 0;
+            cut = 1;
+        } else if (!phrase_bar && next_tick && jam_mode == JAM_SET) {
+            if (++order_pos >= jam_set.count) {
+                bar_start(1);
+                jam_stop();
+                return;
+            }
+            jam_source = jam_set.order[order_pos];
+            cut = 1;
+        } else if (!phrase_bar && jam_mode >= 0)
+            cut = 1;
+        if (cut)
+            jam_release();
+        bar_start(cut);
+    }
+    if (jam_mode == JAM_LIVE) {
+        for (int k = ENERGY; k <= ECHO; ++k) {
+            if (k == VARY || (k == ECHO && (jam_locks & (1u << KEYS))))
+                continue;
+            if (current.knobs[k] != jam_knobs[k])
+                sound_event((JamEvent){0, 0, CONTROL, k, jam_knobs[k], 0});
+        }
+    }
+    const JamTake *take = playing_take;
+    unsigned position = phrase_bar * BAR + jam_tick;
+    while (take && cursor < take->count && take->events[cursor].tick <= position) {
+        JamEvent e = take->events[cursor++];
+        if (e.tick != position)
+            continue;
+        if (e.part == CONTROL
+                ? jam_mode != JAM_LIVE || (e.note == ECHO && (jam_locks & (1u << KEYS)))
+                : lock_mask() & (1u << e.part))
+            sound_event(e);
+    }
+    if (jam_mode == JAM_LIVE) {
+        int step = jam_tick / 24;
+        if (jam_tick % 24 == ((step & 1) ? 3 : 0))
+            play_step(step);
+    }
+    ++next_tick;
+}
+
+static int append(JamTake *take, JamEvent e, int offset, int end) {
+    if (take->count == MAX_EVENTS)
+        return 0;
+    e.tick += offset;
+    if (e.tick + e.length > end)
+        e.length = end - e.tick;
+    take->events[take->count++] = e;
+    return 1;
+}
+
+int jam_capture(int slot, uint32_t *at_bar) {
+    if (slot == -1)
+        slot = !jam_set.used[0] ? 0 : !jam_set.used[1] ? 1 : -1;
+    if ((unsigned)slot >= 2)
+        return JAM_FULL;
+    uint8_t bars[4];
+    uint32_t flags = jam_guard();
+    if (at_bar)
+        *at_bar = jam_bar;
+    if (filled < 5) {
+        jam_unguard(flags);
+        return JAM_WAIT;
+    }
+    for (int i = 0; i < 4; ++i) {
+        bars[i] = recent[4 - i];
+        history[bars[i]].pinned = 1;
+    }
+    jam_unguard(flags);
+    int spare = 0;
+    while (spare == jam_set.slot[0] || spare == jam_set.slot[1] ||
+           (jam_playing && &jam_set.takes[spare] == playing_take))
+        ++spare;
+    JamTake *take = &jam_set.takes[spare];
+    take->count = 0;
+    int ok = 1;
+    for (int i = 0; i < 4; ++i) {
+        HistoryBar *bar = &history[bars[i]];
+        take->bars[i] = bar->state;
+        ok &= !bar->overflow;
+        int end = PHRASE;
+        for (int j = i + 1; j < 4; ++j)
+            if (history[bars[j]].cut) {
+                end = j * BAR;
+                break;
+            }
+        if (!i)
+            for (unsigned n = 0; n < bar->ncarry; ++n)
+                ok &= append(take, bar->carry[n], 0, end);
+        for (unsigned n = 0; n < bar->count; ++n)
+            ok &= append(take, bar->notes[n], i * BAR, end);
+    }
+    flags = jam_guard();
+    for (int i = 0; i < 4; ++i)
+        history[bars[i]].pinned = 0;
+    if (ok) {
+        jam_set.slot[slot] = (uint8_t)spare;
+        jam_set.used[slot] = 1;
+        jam_dirty |= 1u << slot;
+    }
+    jam_unguard(flags);
+    return ok ? JAM_OK : JAM_OVERFLOW;
+}
