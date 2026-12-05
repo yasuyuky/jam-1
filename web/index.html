@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#faf7f3"><title>JAM-1 · Pattern sets</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>JAM-1</h1><span>Pattern sets</span></header>
+<main>
+<section aria-labelledby="jam-title">
+<h2 id="jam-title">Jam</h2>
+<div class="clock"><span>Bar <output id="bar">000</output></span><span>Beat <output id="beat">– / 4</output></span></div>
+<div class="row"><button id="play" class="accent">Play</button><button id="capture">Capture</button></div>
+<div id="knobs"></div>
+<div class="row"><button id="a" disabled>Take A</button><button id="b" disabled>Take B</button></div>
+<div id="locks" aria-label="Lock parts"></div>
+<button id="live" class="wide" disabled>Return to jam</button>
+<div id="replace" hidden><span>Replace take</span> <button id="replaceA">A</button> <button id="replaceB">B</button></div>
+<p id="feedback" role="status">Ready to play.</p>
+</section>
+<section aria-labelledby="set-title">
+<h2 id="set-title">Pattern set</h2>
+<div class="field"><label for="name">Name</label><input id="name" value="Evening Jam" maxlength="24" required></div>
+<div class="field"><span>Playback order</span><output id="order">—</output></div>
+<div class="row"><button id="addA" disabled>Append A</button><button id="addB" disabled>Append B</button><button id="undo" disabled>Undo</button></div>
+<div class="field transport"><span id="tempo">104 BPM · D Dorian</span><button id="orderPlay" class="accent" disabled>Play order</button></div>
+<div class="row files"><button id="open">Open set</button><input type="file" accept=".jam1" id="file" hidden><button id="save" disabled>Save set</button><button id="midi" disabled>Export MIDI</button></div>
+<div class="usb"><button id="connect">Connect USB</button><span id="device">Disconnected</span></div>
+<div class="row"><button id="read" disabled>Read set</button><button id="send" disabled>Send set</button></div>
+<p id="transfer" role="status"></p>
+</section>
+</main>
+<script type="module" src="app.mjs"></script>
+</body></html>
