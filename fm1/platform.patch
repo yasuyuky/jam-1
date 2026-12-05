@@ -1,0 +1,201 @@
+--- a/firmware/src/main.c
++++ b/firmware/src/main.c
+@@ -123,22 +123,11 @@
+     fm1_enter_update(parm);
+ }
+ 
+-#include "app/app.h"
+-#define ANN_NAME "DUB-1 " EN_VERSION
+-#include "ann_words.h"            /* the link to AMB-1's words file (tools/gen_words.py, from firmware/words.tsv) */
+-#include "announce.c"             /* the screen as text for a screen reader (fm1-reader) */
+-static int ann_wire_send(const uint8_t *p, uint32_t n)   /* never waits: no room (nobody reading), not sent */
+-{
+-    if (!usb.config || usb.suspended || SXQ - (so_w - so_r) < (n + 2u) / 3u)
+-        return -1;
+-    return ota_wire_send(p, n);
+-}
+ #include "app/panel.c"
+ #include "app/plat_fm1.c"
+-#include "app/project.c"
+-#define SXW_DEC ota_dec                    /* (1.5.0) the set protocol decodes into the updater's buffer: the same thread,
+-                                           * never at once (ota_session runs alone) */
+-static int sxw_wire(const uint8_t *p, uint32_t n) { return ota_wire_send(p, n); }
+-#include "app/setwire.c"                  /* (1.5.0) the sets over SysEx (F0 7D 44 31 ...) */
+-#include "app/ui.c"
++#include "jam/jam.h"
++uint32_t jam_guard(void) { return irq_save(); }
++void jam_unguard(uint32_t flags) { irq_restore(flags); }
++static int sxw_wire(const uint8_t *p,uint32_t n) { return ota_wire_send(p,n); }
++#include "jam/panel.inc"
+ #include "app/main_fm1.c"
+--- a/firmware/src/app/main_fm1.c
++++ b/firmware/src/app/main_fm1.c
+@@ -25,7 +25,6 @@
+ } en_dbg __attribute__((section(".noinit")));
+ static uint8_t safe_mode;                           /* two failed boots: no audio, USB on (safe_main) */
+ 
+-_Static_assert(PLAT_NPROF == EN_PROF_N, "plat.h's stages are amb.h's");
+ __attribute__((section(".fast_text"))) static void render_block(int32_t *o)   /* ALNK0: one half, measured (in RAM: FAST) */
+ {
+     uint32_t t0 = fm1_ticks(), us, budget = HALF_FRAMES * 1000000u / FS;
+@@ -33,40 +32,21 @@
+ #if FELUCCA_UAC
+     uac_render_start();
+ #endif
+-    {
+-        uint32_t k;
+-        for (k = 0; k < (uint32_t)EN_PROF_N; k++)
+-            en_prof[k] = 0;                         /* (1.4.0: this block's stages, from nothing) */
+-        for (k = 0; k < HALF_FRAMES; k += REND_FRAMES) {
+-            en_render(o + 2u * k, REND_FRAMES, master_q12);
++    jam_render(o, HALF_FRAMES, master_q12);
+ #if FELUCCA_UAC
+-            uac_tap(o + 2u * k, REND_FRAMES);       /* the USB audio input: the same master output */
+-#endif
+-        }
+-    }
++    uac_tap(o, HALF_FRAMES);
++#endif
+     us = (fm1_ticks() - t0) / FM1_TICKS_PER_US;
+     en_dbg.cpu_q8 = (en_dbg.cpu_q8 * 15u + (us * 256u) / budget) / 16u;
+     audio_cpu_pct = (en_dbg.cpu_q8 * 100u) >> 8;
+-    {   /* the peak: the heaviest block of each ~2 s (344 halves); (1.4.0) its stages, and the window's mean by stage */
+-        static uint32_t win_max, win_n, win_pk[PLAT_NPROF], win_sum[PLAT_NPROF];
+-        uint32_t pct = us * 100u / budget, k;
+-        en_load = (uint8_t)(pct > 255u ? 255u : pct);   /* (the engine sheds over 80: en_render) */
+-        if (pct >= win_max) {
+-            win_max = pct;
+-            for (k = 0; k < PLAT_NPROF; k++)
+-                win_pk[k] = en_prof[k];
+-        }
+-        for (k = 0; k < PLAT_NPROF; k++)
+-            win_sum[k] += en_prof[k];
+-        if (++win_n >= 344u) {
+-            audio_cpu_peak = win_max;
+-            for (k = 0; k < PLAT_NPROF; k++) {
+-                prof_peak[k] = win_pk[k];
+-                prof_mean[k] = win_sum[k] / 344u;
+-                win_sum[k] = 0;
+-            }
+-            win_max = 0;
+-            win_n = 0;
++    {
++        static uint32_t peak, halves;
++        uint32_t pct = us * 100u / budget;
++        if (pct > peak)
++            peak = pct;
++        if (++halves >= 344u) {
++            audio_cpu_peak = peak;
++            peak = halves = 0;
+         }
+     }
+     en_dbg.halves++;
+@@ -170,7 +150,7 @@
+     uint32_t t0;
+     fm1_audio_stop();
+     lcd_fill(0, 0, 240, 240, RGB(160, 0, 0));
+-    draw_text_box(0, 8, 240, &FONT_S, "DUB-1 CRASH", C_WHITE, 1);
++    draw_text_box(0, 8, 240, &FONT_S, "JAM-1 CRASH", C_WHITE, 1);
+     hexs(b, c->vec);
+     draw_text_box(10, 40, 220, &FONT_S, b, C_WHITE, 0);
+     hexs(b, c->pc);
+@@ -199,15 +179,15 @@
+     fm1_enter_uboot();
+ }
+ 
+-/* SAFE MODE: DUB-1 crashed (or hung) twice while starting. Nothing that makes sound runs: no audio,
++/* SAFE MODE: JAM-1 crashed (or hung) twice while starting. Nothing that makes sound runs: no audio,
+  * no engine, no UI; USB is on, so the web installer (AMB-1, or the stock firmware) and M-UPGRADE can
+- * reach it. PLAY tries DUB-1 again. The chip's own update mode stays the last resort (fm1_cstart). */
++ * reach it. PLAY tries JAM-1 again. The chip's own update mode stays the last resort (fm1_cstart). */
+ static void safe_main(void)
+ {
+     char b[24];
+     uint32_t t0, play;
+     lcd_fill(0, 0, 240, 240, C_BLACK);
+-    draw_text_box(0, 18, 240, &FONT_B, "DUB-1 SAFE MODE", C_HI, 1);
++    draw_text_box(0, 18, 240, &FONT_B, "JAM-1 SAFE MODE", C_HI, 1);
+     draw_text_box(0, 52, 240, &FONT_S, "IT CRASHED TWICE", C_WHITE, 1);
+     draw_text_box(0, 72, 240, &FONT_S, "WHILE STARTING.", C_WHITE, 1);
+     draw_text_box(0, 102, 240, &FONT_S, "NO SOUND. USB IS ON:", C_WHITE, 1);
+@@ -235,9 +215,9 @@
+         if (bootguard.pending && fm1_ms - t0 > 10000u)
+             bootguard.pending = 0;                  /* safe mode itself is up: not another failed boot */
+         if ((fm1_in.buttons & play) && fm1_ms - t0 > 500u) {
+-            bootguard.failed = 0;                   /* try DUB-1 again, from scratch */
++            bootguard.failed = 0;                   /* try JAM-1 again, from scratch */
+             bootguard.pending = 0;
+-            draw_text_box(0, 172, 240, &FONT_S, "STARTING DUB-1...", C_HI, 1);
++            draw_text_box(0, 172, 240, &FONT_S, "STARTING JAM-1...", C_HI, 1);
+             usb_detach();
+             fm1_delay_ms(30);
+             fm1_reboot();
+@@ -298,9 +278,8 @@
+     fm1_adc_init();
+     panel_init();
+     led_pos_init();
+-    en_init();
+-    project_load();                                 /* defaults when nothing (or another format) is saved */
+-    project_apply();
++    jam_init();
++    load_saved();
+     audio_init();
+     usb_start();
+ #if EN_TRS
+@@ -314,15 +293,6 @@
+     fm1_delay_ms(30);
+     if ((fm1_in.buttons & 3u) == 3u)
+         panel_setup();                              /* OCT- + OCT+ held at power-on */
+-    {   /* the launch screen, played out while the rest settles (it was a still, 400 ms) */
+-        int f;
+-        for (f = 1; f < UI_SPLASH_N; f++) {
+-            ui_splash(f);
+-            fm1_wdt_feed();
+-            fm1_delay_ms(55);
+-        }
+-        lcd_sync();
+-    }
+     ui_init();
+ 
+     for (;;) {
+@@ -372,14 +342,16 @@
+-        {   /* the set protocol's SysEx (1.5.0, setwire.c) and a screen reader's (announce.c), before the updater looks */
++        {   /* Dispatch each frame once. A new USB interrupt may arrive between polls. */
+             const uint8_t *p;
+             uint32_t n;
+-            if (ota_frame_get(&p, &n) && (sxw_frame(p, n, fm1_ms) || ann_frame(p, n, fm1_ms)))
+-                ota_frame_done();
++            if (ota_frame_get(&p, &n)) {
++                if (panel_wire(p, n))
++                    ota_frame_done();
++                else
++                    ota_service();
++            }
+         }
+-        ota_service();                              /* M-UPGRADE handshake (other SysEx is dropped) */
+         if (usb.ota_req) {
+             usb.ota_req = 0;
+-            en_play(0);
+-            en_panic();
++            jam_stop();
+             if (flash_ok)
+                 ota_session();                      /* returns only if nothing was committed */
+             ui_init();
+--- a/firmware/src/usb.c
++++ b/firmware/src/usb.c
+@@ -208,13 +208,13 @@
+ static const uint8_t STR1[] = {42, 3, 'H', 0, 0xFC, 0, 'g', 0, 'e', 0, 'l', 0, 't', 0, 'o', 0, 'n', 0, ' ', 0, 'I', 0,
+                                'n', 0, 's', 0, 't', 0, 'r', 0, 'u', 0, 'm', 0, 'e', 0, 'n', 0, 't', 0, 's', 0};
+ #else
+-static const uint8_t STR1[] = {12, 3, 'D', 0, 'U', 0, 'B', 0, '-', 0, '1', 0};   /* DUB-1: manufacturer */
++static const uint8_t STR1[] = {12, 3, 'J', 0, 'A', 0, 'M', 0, '-', 0, '1', 0};   /* DUB-1: manufacturer */
+ #endif
+ #ifdef FELUCCA_LOADER
+ static const uint8_t STR2[] = {30, 3, 'F', 0, 'e', 0, 'l', 0, 'u', 0, 'c', 0, 'c', 0, 'a', 0, ' ', 0, 'U', 0, 'p', 0,
+                                'd', 0, 'a', 0, 't', 0, 'e', 0};
+ #else
+-static const uint8_t STR2[] = {22, 3, 'D', 0, 'U', 0, 'B', 0, '-', 0, '1', 0, ' ', 0, 'F', 0, 'M', 0, '-', 0, '1', 0};   /* DUB-1 FM-1 */
++static const uint8_t STR2[] = {22, 3, 'J', 0, 'A', 0, 'M', 0, '-', 0, '1', 0, ' ', 0, 'F', 0, 'M', 0, '-', 0, '1', 0};   /* DUB-1 FM-1 */
+ #endif
+ 
+ static int get_desc(uint32_t wvalue, const uint8_t **d, uint16_t *l)
