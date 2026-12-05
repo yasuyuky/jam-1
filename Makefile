@@ -1,10 +1,11 @@
+CC ?= cc
 PYTHON ?= python3
 WASM_CC ?= clang
 CORE = src/jam.c src/audio.c src/file.c
 CFLAGS = -std=c11 -O2 -Wall -Wextra -ffp-contract=off
 WASM_EXPORTS = jam_init jam_mix_seed jam_knob action status file_ptr audio_ptr snapshot restore render set_name rename_set saved
 
-.PHONY: web serve firmware
+.PHONY: web serve firmware host test demo
 web: build/web/jam.wasm
 	cp web/*.html web/*.css web/*.mjs build/web/
 
@@ -19,3 +20,16 @@ serve: web
 	$(PYTHON) -m http.server 8765 --bind 127.0.0.1 --directory build/web
 firmware:
 	$(PYTHON) tools/build_fm1.py firmware
+host: build/jam-host
+build/jam-host: $(CORE) src/wire.c src/*.h fm1/* tools/host.c tools/build_fm1.py
+	$(PYTHON) tools/build_fm1.py host
+	mkdir -p build
+	$(CC) $(CFLAGS) -DJAM_TRACE -Wno-unused-function -Wno-unused-variable -Isrc -I.build/platform/host \
+		-I.build/platform/firmware/src -I.build/platform/build/gen tools/host.c $(CORE) src/wire.c -lm -o $@
+test: host web
+	build/jam-host --test
+	node --test tests/*.mjs
+demo: host web
+	mkdir -p build/demo
+	build/jam-host --demo build/demo
+	node tools/export-midi.mjs build/demo/evening-jam.jam1 build/demo/evening-jam.mid
