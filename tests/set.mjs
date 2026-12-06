@@ -341,3 +341,32 @@ test("v5 recalls a locked Lead with its own sound, notes and MIDI channel",()=>{
   assert(Buffer.from(midi).includes(Buffer.from([179,7,82])));
   assert(Buffer.from(midi).includes(Buffer.from([179,94,51])));
 });
+
+test("Ryukyu keeps its riff and returns to C over G, with v4 recall until a whole reroll",()=>{
+  const c=browserEngine();
+  c.jam_global_edit(1,0,0);
+  c.jam_global_edit(2,0,10);
+  c.jam_lead_toggle();
+  const contour=()=>Array.from(new Uint8Array(c.memory.buffer,c.jam_lead_view(),64));
+  const first=contour();
+  assert.deepEqual([0,6,10,32,38,44,48,50].map(i=>first[i]),[64,65,67,64,65,67,71,72]);
+  c.jam_global_edit(5,2,4); // Keep the G slot's root-only voicing, now on E.
+  const borrowed=contour();
+  assert.deepEqual(borrowed.slice(0,42),first.slice(0,42));
+  assert.equal(borrowed[42],64);
+  assert.deepEqual(borrowed.slice(44),first.slice(44));
+  c.jam_global_edit(5,2,7);
+  const legacy=snapshot(c);
+  legacy[4]=4;
+  assert.equal(load(c,checksum(legacy)),1);
+  const old=contour();
+  assert.deepEqual([0,2,6,40,44,46].map(i=>old[i]),[64,65,67,64,65,67]);
+  c.jam_lead_generate(1);
+  assert.equal(snapshot(c)[4],4);
+  assert.deepEqual(contour().slice(0,32),old.slice(0,32));
+  c.jam_lead_generate(0);
+  const next=snapshot(c),riff=contour();
+  assert.equal(next[4],5);
+  assert.equal(load(c,next),1);
+  assert.deepEqual(contour(),riff);
+});

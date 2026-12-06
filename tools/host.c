@@ -743,7 +743,7 @@ static void check_files(void) {
         assert((unsigned)jam_encode(disk, sizeof disk) == n);
         assert(!memcmp(disk, attempt == 2 ? changed : original, n));
     }
-    disk[4] = 5;
+    disk[4] = RIFF_VERSION+1;
     JamSet temp;
     assert(!jam_decode(disk, n, &temp));
     jam_start(JAM_SET);
