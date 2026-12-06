@@ -9,9 +9,11 @@ const JamPage jam_pages[EDIT_PAGES] = {
     {"CHORD 1/3", KEY_SOUND, {KEY_LEVEL, CH_DENSITY, CH_GATE, KEY_ECHO}},
     {"VOICING 2/3", KEY_SOUND, {CH_INV, CH_SPREAD, CH_REGISTER, CH_VOICES}},
     {"CHORD TONE 3/3", KEY_SOUND, {KEY_TONE, CH_ATTACK, CH_RELEASE, -1}},
-    {"PINGS 1/3", PING_SOUND, {KEY_ANSWER, PING_VELOCITY, PING_LEVEL, PING_ECHO}},
-    {"PING RHYTHM 2/3", PING_SOUND, {PING_DIV, PING_GATE, PING_OCT, PING_VAR}},
-    {"PING TONE 3/3", PING_SOUND, {PING_TONE, PING_ATTACK, PING_RELEASE, -1}},
+    {"LEAD PHRASE 1/5", LEAD_SOUND, {LEAD_RANGE, LEAD_LEAP, LEAD_LENGTH, LEAD_REST}},
+    {"LEAD MIX 2/5", LEAD_SOUND, {LEAD_LEVEL, LEAD_BRIGHT, LEAD_REGISTER, LEAD_ECHO}},
+    {"PINGS 3/5", PING_SOUND, {KEY_ANSWER, PING_VELOCITY, PING_LEVEL, PING_ECHO}},
+    {"PING RHYTHM 4/5", PING_SOUND, {PING_DIV, PING_GATE, PING_OCT, PING_VAR}},
+    {"PING TONE 5/5", PING_SOUND, {PING_TONE, PING_ATTACK, PING_RELEASE, -1}},
     {"BASS 1/3", BASS_SOUND, {BASS_LEVEL, BASS_TONE, BASS_GATE, BASS_DENSITY}},
     {"BASS RIFF 2/3", BASS_SOUND, {BASS_RIFF, BASS_SYNC, BASS_OCT, BASS_APPROACH}},
     {"BASS TONE 3/3", BASS_SOUND, {BASS_BRIGHT, BASS_ATTACK, BASS_RELEASE, -1}},
@@ -60,6 +62,12 @@ static const Control lane_controls[L_PARAMS] = {{"Density", 64, 0, 127},
                                                 {"Level", 100, 0, 127},
                                                 {"Sound", 0, 0, 3}};
 static const Control *control_at(int k) {
+    static const Control lead[] = {
+        {"Range",1,1,3}, {"Leap",48,0,127}, {"Length",76,1,127}, {"Rest",80,0,127},
+        {"Level",96,0,127}, {"Bright",88,0,127}, {"Register",1,0,2}, {"Echo",24,0,127},
+        {"Sound",4,1,4}, {"Lead",0,0,1}
+    };
+    if (k >= LEAD_RANGE) return &lead[k - LEAD_RANGE];
     return k < LANE_BASE ? &controls[k] : &lane_controls[(k - LANE_BASE) % L_PARAMS];
 }
 const char *jam_control_name(int k) { return (unsigned)k < PART_CONTROLS ? control_at(k)->name : ""; }
@@ -76,7 +84,7 @@ const char *jam_control_choice(int k, int v) {
     static const char *const approaches[] = {"Auto", "Off", "On"};
     if ((unsigned)k >= PART_CONTROLS || v < 0 || v > jam_part_max(k))
         return "";
-    if (k == KEY_SOUND || k == PING_SOUND)
+    if (k == KEY_SOUND || k == PING_SOUND || k == LEAD_SOUND)
         return keys[v];
     if (k == BASS_SOUND)
         return bass[v];
@@ -86,7 +94,7 @@ const char *jam_control_choice(int k, int v) {
         return divs[v];
     if (k == BASS_APPROACH)
         return approaches[v];
-    if (k == CH_REGISTER || k == PING_OCT || k == BASS_OCT)
+    if (k == LEAD_REGISTER || k == CH_REGISTER || k == PING_OCT || k == BASS_OCT)
         return octaves[v];
     if (k == KIT_SOUND || (k >= LANE_BASE && k < OLD_CONTROLS && (k - LANE_BASE) % L_PARAMS == L_SOUND))
         return kit[v];
@@ -94,6 +102,7 @@ const char *jam_control_choice(int k, int v) {
 }
 
 void jam_editor_defaults(JamSet *set) {
+    set->opening = set->ending = 0;
     set->seed = 0x4a414d31u;
     set->harmony = jam_default_harmony;
     for (int i = 0; i < PART_CONTROLS; ++i)
@@ -138,7 +147,7 @@ void jam_part_knob(int k, int value) {
     if (k == KIT_SOUND)
         for (int i = 0; i < LANES; ++i)
             jam_set.parts[LANE_BASE + i * L_PARAMS + L_SOUND] = value;
-    jam_require_version(2);
+    jam_require_version(k >= LEAD_RANGE ? 4 : 2);
     jam_dirty |= 4;
     jam_unguard(flags);
 }

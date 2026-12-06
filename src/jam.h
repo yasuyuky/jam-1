@@ -2,7 +2,7 @@
 #define JAM_H
 #include <stdint.h>
 
-enum { DRUMS, BASS, KEYS, CONTROL };
+enum { DRUMS, BASS, KEYS, CONTROL, LEAD };
 enum { PULSE, ENERGY, VARY, ECHO };
 enum { KEY_SOUND, KEY_TONE, KEY_ANSWER, KEY_ECHO, KEY_LEVEL, PING_VELOCITY,
        BASS_LEVEL, BASS_TONE, DRUM_LEVEL, DRUM_HATS,
@@ -11,11 +11,12 @@ enum { KEY_SOUND, KEY_TONE, KEY_ANSWER, KEY_ECHO, KEY_LEVEL, PING_VELOCITY,
        PING_TONE, PING_ATTACK, PING_RELEASE, BASS_SOUND, BASS_GATE, BASS_DENSITY,
        BASS_RIFF, BASS_SYNC, BASS_OCT, BASS_APPROACH, BASS_BRIGHT, BASS_ATTACK, BASS_RELEASE,
        KIT_SOUND, KIT_DENSITY, KIT_ACCENT, KIT_VAR, LANE_BASE,
-       OLD_CONTROLS = LANE_BASE + 5 * 5, PART_CONTROLS = OLD_CONTROLS };
+       OLD_CONTROLS = LANE_BASE + 5 * 5, LEAD_RANGE = OLD_CONTROLS, LEAD_LEAP, LEAD_LENGTH, LEAD_REST,
+       LEAD_LEVEL, LEAD_BRIGHT, LEAD_REGISTER, LEAD_ECHO, LEAD_SOUND, LEAD_ON, PART_CONTROLS };
 enum { SOUND_AUTO, SOUND_CLAV, SOUND_EP, SOUND_ORGAN, SOUND_SYNTH };
 enum { KICK, SNARE, OPEN_HAT, CLOSED_HAT, CLAP, LANES };
 enum { L_DENSITY, L_ACCENT, L_VAR, L_LEVEL, L_SOUND, L_PARAMS };
-enum { CH_OV, CH_VOICING, CH_TONE, PI_OV, PI_RHYTHM, PI_TONE, BA_OV, BA_RIFF, BA_TONE,
+enum { CH_OV, CH_VOICING, CH_TONE, LD_PHRASE, LD_MIX, PI_OV, PI_RHYTHM, PI_TONE, BA_OV, BA_RIFF, BA_TONE,
        DR_KIT, DR_KICK, DR_SNARE, DR_OPEN, DR_CLOSED, DR_CLAP, EDIT_PAGES };
 typedef struct { const char *name; int sound, controls[4]; } JamPage;
 extern const JamPage jam_pages[EDIT_PAGES];
@@ -62,12 +63,15 @@ typedef struct {
     uint16_t custom_mask; /* Intervals above the root, including unison. */
 } JamHarmony;
 
+typedef struct { uint8_t patch, level, bright, echo; } JamLeadSound;
+
 typedef struct {
     uint8_t knobs[4], patch[3], level[3], tone[3], chord, riff_bar;
     JamChord harmony;
     uint8_t ping_patch, ping_tone, ping_level, ping_echo, bass_bright;
     uint8_t attack[3], release[3], kit[LANES]; /* Bass, chord, ping envelopes. */
     uint8_t key_root, scale, legacy_drums;
+    JamLeadSound lead;
 } JamBar;
 
 typedef struct {
@@ -80,7 +84,7 @@ typedef struct {
     char name[25];
     uint8_t bpm, root, count, order[MAX_ORDER];
     uint8_t used[2], slot[2];
-    uint32_t seed;
+    uint32_t seed, opening, ending;
     uint8_t version, parts[PART_CONTROLS], groove[4];
     JamHarmony harmony;
     uint16_t pins[LANES], hits[LANES];
@@ -106,6 +110,16 @@ int jam_chord_interval(JamChord chord, int voice);
 int jam_global_value(int control, int slot);
 void jam_global_edit(int control, int slot, int value);
 void jam_generate(int progression);
+typedef struct {
+    JamEvent notes[10];
+    uint8_t count;
+} JamLeadPhrase;
+void jam_lead_plan(JamLeadPhrase *phrase, const JamSet *set, const JamTake *keys, uint32_t variation);
+void jam_lead_generate(int ending_only);
+void jam_lead_contour(uint8_t cells[64]);
+uint8_t *jam_lead_view(void);
+int jam_lead_enabled(void);
+void jam_lead_toggle(void);
 int jam_chord_info(int slot); /* 0..3 preview slots, -1 sounding chord */
 int jam_sounding_key(void);
 int jam_harmony_pending(void);
@@ -141,6 +155,7 @@ uint32_t jam_guard(void);
 void jam_unguard(uint32_t flags);
 void jam_note(const JamEvent *e, const JamBar *bar);
 void jam_release(void);
+void jam_release_lead(void);
 void jam_sound_init(void);
 void jam_sound_tempo(void);
 void jam_sound_bar(const JamBar *bar);

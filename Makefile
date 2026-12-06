@@ -1,7 +1,7 @@
 CC ?= cc
 PYTHON ?= python3
 WASM_CC ?= clang
-CORE = src/parts.c src/harmony.c src/jam.c src/audio.c src/file.c
+CORE = src/parts.c src/lead.c src/harmony.c src/jam.c src/audio.c src/file.c
 CFLAGS = -std=c11 -O2 -Wall -Wextra -ffp-contract=off
 WASM_EXPORTS = jam_init jam_mix_seed jam_knob jam_part_value jam_part_knob action status file_ptr audio_ptr snapshot restore render set_name rename_set saved
 
