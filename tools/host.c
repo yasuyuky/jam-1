@@ -104,12 +104,18 @@ static void check_part_pages(void) {
     tap_button(B_PLAY);
     ticks(1);
     tap_button(B_ENV);
-    enc_acc[EN_K1] = SOUND_ORGAN;
-    enc_acc[EN_K2] = -30;
-    enc_acc[EN_K3] = -10;
+    enc_acc[EN_ALGO] = SOUND_ORGAN;
+    enc_acc[EN_K1] = -10;
     enc_acc[EN_K4] = 10;
     ui_input_only();
+    tap_button(B_ENV);
+    tap_button(B_ENV);
+    enc_acc[EN_K1] = -30;
+    ui_input_only();
     tap_button(B_ARP);
+    tap_button(B_ARP);
+    tap_button(B_ARP);
+    enc_acc[EN_ALGO] = SOUND_EP;
     enc_acc[EN_K1] = ANSWER_MOST - ANSWER_AUTO;
     enc_acc[EN_K2] = 8;
     ui_input_only();
@@ -119,13 +125,20 @@ static void check_part_pages(void) {
     ui_input_only();
     tap_button(B_SEQ);
     enc_acc[EN_K1] = -10;
-    enc_acc[EN_K2] = HATS_OPEN;
-    enc_acc[EN_K3] = 10;
+    enc_acc[EN_ALGO] = 1;
     ui_input_only();
     edit_seq();
     assert(page == PAGE_DRUMS && jam_playing && jam_mode == JAM_LIVE && !jam_locks);
     tap_button(B_SEQ);
-    assert(page == PAGE_JAM && jam_pending == -2);
+    assert(part_editor == DR_KICK && jam_pending == -2);
+    tap_button(B_SEQ);
+    tap_button(B_SEQ);
+    assert(part_editor == DR_OPEN);
+    tap_key(white[2]);
+    enc_acc[EN_ALGO] = 1;
+    ui_input_only();
+    tap_button(B_HOME);
+    assert(page == PAGE_JAM);
     assert(jam_knobs[PULSE] == 32 && jam_knobs[ECHO] == 38 && jam_knobs[VARY] == 64);
     ticks(PHRASE);
     assert(jam_capture(0, NULL) == JAM_OK);
@@ -134,18 +147,19 @@ static void check_part_pages(void) {
     for (int bar = 1; bar < 4; ++bar) {
         const JamBar *state = &a->bars[bar];
         assert(state->patch[KEYS] == 4 && state->tone[KEYS] == 48 && state->level[KEYS] == 78);
+        assert(state->ping_patch == 3 && state->kit[OPEN_HAT] == 2 && state->kit[KICK] == 1);
         assert(state->level[BASS] == 95 && state->tone[BASS] == 60 && state->level[DRUMS] == 90);
     }
     unsigned replies[4] = {0};
     unsigned open_hats = 0;
     for (unsigned i = 0; i < a->count; ++i) {
         const JamEvent *e = &a->events[i];
-        if (e->part == KEYS && e->note >= 72) {
+        if (e->part == KEYS && e->ping) {
             assert(e->velocity == 90);
             ++replies[e->tick / BAR];
         }
         if (e->tick >= BAR && e->part == DRUMS) {
-            assert(e->note != 42);
+            if (e->tick % BAR / 24 == 2) assert(e->note != 42);
             open_hats += e->note == 46;
         }
     }
@@ -156,7 +170,8 @@ static void check_part_pages(void) {
     ticks(BAR);
     tap_key(7);
     assert(jam_locks == 1u << KEYS);
-    tap_button(B_HOME);
+    assert(jam_mode == 0 && jam_pending == -2);
+    tap_key(9);
     ticks(BAR);
     jam_part_knob(KEY_SOUND, SOUND_SYNTH);
     jam_part_knob(KEY_ANSWER, ANSWER_OFF);
@@ -176,6 +191,226 @@ static void check_part_pages(void) {
     }
     while (j < b->count)
         assert(b->events[j++].part != KEYS);
+}
+
+static void check_harmony(void) {
+    jam_init();
+    ui_init();
+    tap_button(B_HOME);
+    assert(page == PAGE_SCALE && !jam_playing);
+    tap_key(0); /* F3 */
+    assert(jam_set.root == 5);
+    enc_acc[EN_K2] = -3;
+    enc_acc[EN_K3] = -2;
+    ui_input_only();
+    assert(jam_set.root == 2 && jam_set.harmony.scale == MAJOR_SCALE);
+    held_btn=1u<<B_EDIT;
+    tap_key(white[2]);
+    held_btn=0;
+    assert(jam_set.harmony.scale == DORIAN_SCALE && !jam_take(0));
+    tap_button(B_HOME);
+    assert(page == PAGE_PROGRESSION);
+    enc_acc[EN_K1]=1;
+    ui_input_only();
+    tap_key(10); /* Eb4 */
+    enc_acc[EN_K3]=-3;
+    enc_acc[EN_K4]=MAJ7 - NINTH;
+    ui_input_only();
+    int written=jam_chord_info(1);
+    assert(written == (3 | (MAJ7 << 8)));
+    tap_button(B_SEL);
+    assert(jam_chord_info(1)==written && jam_set.harmony.slots[3].type==HOLD);
+    tap_button(B_PLAY);
+    ticks(2*BAR+1);
+    assert(jam_phrase_slot()==2 && jam_sounding_key()==(2+16*DORIAN_SCALE));
+    jam_global_edit(G_ROOT,0,7);
+    jam_global_edit(G_SCALE,0,MINOR_SCALE);
+    jam_generate(0);
+    assert(jam_harmony_pending()==1);
+    ticks(2*BAR-1);
+    assert(jam_sounding_key()==(2+16*DORIAN_SCALE));
+    ticks(1);
+    assert(jam_phrase_slot()==0 && jam_sounding_key()==(7+16*MINOR_SCALE));
+    assert(!jam_harmony_pending());
+    assert(jam_capture(0,NULL)==JAM_OK);
+    const JamTake *a=jam_take(0);
+    assert(a->bars[1].harmony.root==3 && a->bars[1].harmony.extension==MAJ7);
+    assert(a->bars[3].key_root==2 && a->bars[3].scale==DORIAN_SCALE);
+    for(int i=0;i<4;++i) jam_global_edit(G_SLOT_TYPE,i,HOLD);
+    assert(jam_chord_info(0)==(7 | (MINOR_CHORD<<4)));
+}
+
+static void check_ryukyu(void) {
+    jam_init();
+    ui_init();
+    tap_button(B_HOME);
+    enc_acc[EN_K3] = RYUKYU_SCALE - DORIAN_SCALE;
+    ui_input_only();
+    tap_key(0); /* F3 transposes the preset to F. */
+    assert(jam_global_value(G_SCALE, 0) == RYUKYU_SCALE && jam_set.root == 5);
+    assert(jam_edit_mask() == ((1 << 0) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 11)));
+    jam_part_knob(KEY_ANSWER, ANSWER_MOST);
+    logged = 0;
+    jam_start(JAM_LIVE);
+    ticks(PHRASE);
+    unsigned players = 0;
+    for (unsigned i = 0; i < logged; ++i) {
+        JamEvent e = logbook[i].e;
+        if (e.part == BASS || e.part == KEYS) {
+            int pitch = e.note % 12;
+            assert(pitch == 5 || pitch == 9 || pitch == 10 || pitch == 0 || pitch == 4);
+            players |= 1u << (e.part == BASS ? 0 : e.ping ? 1 : 2);
+        }
+    }
+    assert(players == 7);
+}
+
+static void check_custom_scale(void) {
+    jam_init();
+    ui_init();
+    tap_button(B_HOME);
+    enc_acc[EN_K3] = CUSTOM_SCALE - DORIAN_SCALE;
+    ui_input_only();
+    assert(jam_set.harmony.scale == CUSTOM_SCALE);
+    int initial = jam_edit_mask();
+    held_btn = 1u << B_EDIT;
+    tap_key(0); /* Remove F, the minor third of D. */
+    held_btn = 0;
+    assert(jam_set.root == 2 && jam_edit_mask() == (initial ^ (1 << 3)));
+    tap_key(0); /* Transpose the edited scale to F. */
+    assert(jam_set.root == 5 && jam_edit_mask() == (initial ^ (1 << 3)));
+
+    jam_part_knob(KEY_ANSWER, ANSWER_MOST);
+    jam_start(JAM_LIVE);
+    ticks(1);
+    for (int i = 0; i < 12; ++i)
+        if (jam_edit_mask() & (1u << i)) jam_toggle_scale_note((5 + i) % 12);
+    assert(jam_edit_mask() == 1 && jam_harmony_pending());
+    ticks(PHRASE - 1);
+    assert(jam_harmony_pending());
+    logged = 0;
+    ticks(PHRASE);
+    assert(!jam_harmony_pending());
+    unsigned played = 0;
+    for (unsigned i = 0; i < logged; ++i) {
+        JamEvent e = logbook[i].e;
+        if (e.part == KEYS || e.part == BASS) {
+            assert(e.note % 12 == 5);
+            played |= 1u << (e.part == BASS ? 0 : e.ping ? 1 : 2);
+        }
+    }
+    assert(played == 7);
+
+    JamHarmony h = jam_default_harmony;
+    h.scale = CUSTOM_SCALE;
+    for (unsigned mask = 1; mask < 4096; mask += 2) {
+        h.custom_mask = mask;
+        for (int degree = 0; degree < 12; ++degree) {
+            h.slots[0].degree = degree;
+            JamChord chord = jam_resolve(&h, 0, 0);
+            int voices = chord.extension == TRIAD ? 3 : chord.extension <= MAJ7 ? 4 : 5;
+            for (int voice = 0; voice < voices; ++voice)
+                assert(mask & (1u << ((chord.root + jam_chord_interval(chord, voice)) % 12)));
+        }
+    }
+}
+
+static void check_borrowed_bass(void) {
+    jam_init();
+    jam_global_edit(G_ROOT, 0, 0);
+    jam_global_edit(G_SCALE, 0, MAJOR_SCALE);
+    jam_global_edit(G_CHORD_ROOT, 0, 3);
+    jam_global_edit(G_QUALITY, 0, MAJOR_CHORD);
+    jam_global_edit(G_EXTENSION, 0, TRIAD);
+    logged = 0;
+    jam_start(JAM_LIVE);
+    ticks(BAR);
+    int accents = 0;
+    for (unsigned i = 0; i < logged; ++i) {
+        JamEvent e = logbook[i].e;
+        if (e.part == BASS && (e.tick / 24 == 7 || e.tick / 24 == 10)) {
+            assert(e.note % 12 == 7); /* The G of Eb major is also in C major. */
+            ++accents;
+        }
+    }
+    assert(accents == 2);
+}
+
+static void check_ping_harmony(void) {
+    jam_init();
+    logged = 0;
+    jam_knob(VARY, 0);
+    jam_part_knob(KEY_ANSWER, ANSWER_MOST);
+    jam_start(JAM_LIVE);
+    ticks(2 * BAR + 1);
+    jam_global_edit(G_SCALE, 0, MINOR_SCALE);
+    ticks(2 * PHRASE - (2 * BAR + 1));
+
+    int first[PHRASE] = {0}, heard[2][4] = {{0}};
+    for (unsigned i = 0; i < logged; ++i) {
+        JamEvent e = logbook[i].e;
+        if (e.part != KEYS || !e.ping) continue;
+        int pass = logbook[i].tick / PHRASE, tick = logbook[i].tick % PHRASE;
+        int bar = tick / BAR;
+        if (!pass) first[tick] = e.note;
+        else {
+            int shift = bar >= 2 && tick % BAR < BAR / 2;
+            assert(first[tick] && e.note == first[tick] - shift);
+            first[tick] = 0;
+        }
+        if (tick % BAR < BAR / 2) {
+            int third = bar < 2 ? 5 : pass ? 10 : 11; /* F, Bb or B */
+            assert(e.note % 12 == third);
+            ++heard[pass][bar];
+        }
+    }
+    for (int tick = 0; tick < PHRASE; ++tick) assert(!first[tick]);
+    for (int bar = 0; bar < 4; ++bar) assert(heard[0][bar] && heard[1][bar]);
+}
+
+static void check_drum_editor(void) {
+    jam_init();
+    ui_init();
+    tap_button(B_SEQ);
+    tap_button(B_SEQ);
+    assert(part_editor==DR_KICK && !jam_playing);
+    for(int i=0;i<16;++i) {
+        int before=jam_drum_mask(KICK,1);
+        tap_key(white[i]);
+        assert(jam_drum_mask(KICK,1)==(before^(1<<i)));
+        assert(jam_drum_mask(KICK,2)&(1u<<i));
+    }
+    held_btn=1u<<B_EDIT;
+    for(int i=1;i<15;++i) tap_key(white[i]);
+    held_btn=0;
+    if(!(jam_drum_mask(KICK,1)&1)) tap_key(white[0]);
+    if(jam_drum_mask(KICK,1)&0x8000) tap_key(white[15]);
+    int snare=jam_drum_mask(SNARE,1), initial=jam_drum_mask(KICK,1), changed=0;
+    for(int roll=0;roll<4;++roll) {
+        tap_button(B_SEL);
+        int kick=jam_drum_mask(KICK,1);
+        assert((kick&0x8001)==1 && jam_drum_mask(SNARE,1)==snare);
+        changed |= kick!=initial;
+    }
+    assert(changed);
+    for(int i=0;i<5;++i) tap_button(B_SEQ);
+    assert(part_editor==DR_KIT);
+    for(int lane=0;lane<LANES;++lane)
+        for(int i=0;i<16;++i) {
+            if(jam_drum_mask(lane,1)&(1u<<i)) jam_drum_step(lane,i,0);
+            jam_drum_step(lane,i,0);
+        }
+    jam_lead_toggle();
+    jam_part_knob(LEAD_LENGTH,127);
+    jam_part_knob(CH_DENSITY,127);
+    jam_part_knob(BASS_DENSITY,0);
+    jam_part_knob(KEY_ANSWER,ANSWER_MOST);
+    jam_knob(ENERGY,127);
+    tap_button(B_PLAY);
+    ticks(PHRASE+1);
+    assert(jam_drum_mask(CLOSED_HAT,0)==65535 && !jam_drum_mask(OPEN_HAT,0));
+    assert(jam_capture(0,NULL)==JAM_OK);
+    assert(jam_take(0)->count>300 && jam_take(0)->count<=MAX_EVENTS);
 }
 
 static void verify_capture(int slot, unsigned begin) {
@@ -214,7 +449,7 @@ static void make_set(void) {
     ticks(2 * BAR);
     assert(jam_bar == 9);
     tap_button(B_REC);
-    assert(jam_take(0) && jam_dirty == 1);
+    assert(jam_take(0) && (jam_dirty & 1));
     assert(!strcmp(message, "A  BARS 5-8"));
     verify_capture(0, 4 * BAR);
     tap_key(0);
@@ -222,7 +457,8 @@ static void make_set(void) {
     assert(jam_mode == 0);
     tap_key(6);
     assert(jam_locks == (1u << BASS));
-    tap_button(B_HOME);
+    assert(jam_mode == 0 && jam_pending == -2);
+    tap_key(9);
     ticks(BAR);
     assert(jam_mode == JAM_LIVE);
     ticks(PHRASE);
@@ -269,6 +505,179 @@ static void make_set(void) {
     assert(jam_set.count == 4 && !memcmp(jam_set.order, "\0\0\1\0", 4));
     tap_button(B_SAVE);
     assert(!jam_dirty);
+}
+
+static void check_source_selection(void) {
+    assert(!jam_playing && jam_take(0) && jam_take(1));
+    tap_button(B_HOME);
+    tap_key(2);
+    assert(!jam_playing && jam_mode == 1);
+    tap_button(B_ENV);
+    tap_key(0);
+    tap_button(B_HOME);
+    assert(!jam_playing && jam_mode == 1);
+    tap_button(B_PLAY);
+    ticks(20);
+    tap_key(0);
+    tap_button(B_HOME);
+    assert(jam_playing && jam_mode == 1 && jam_tick == 19 && jam_pending == 0);
+    ticks(BAR);
+    assert(jam_mode == 0);
+    tap_button(B_PLAY);
+    tap_button(B_ENV);
+    tap_button(B_HOME);
+    tap_key(9);
+    tap_button(B_HOME);
+    assert(!jam_playing && jam_mode == JAM_LIVE);
+}
+
+static void check_lead(void) {
+    jam_init();
+    ui_init();
+    tap_button(B_ARP);
+    assert(part_editor == LD_PHRASE && !jam_lead_enabled());
+    tap_key(white[0]);
+    jam_global_edit(G_ROOT,0,0);
+    jam_global_edit(G_SCALE,0,RYUKYU_SCALE);
+    jam_global_edit(G_SLOT_TYPE,2,HOLD);
+    jam_part_knob(KEY_ANSWER,ANSWER_MOST);
+    jam_knob(VARY,0);
+    uint8_t cells[64];
+    jam_lead_contour(cells);
+    assert(cells[0]==64 && cells[2]==65 && cells[6]==67 && cells[44]==71 && cells[48]==72);
+    assert(cells[20]==0);
+    logged = 0;
+    jam_start(JAM_LIVE);
+    ticks(PHRASE+1);
+    assert(jam_capture(0,NULL)==JAM_OK);
+    const JamTake *a = jam_take(0);
+    int replies = 0, melody = 0;
+    for (int i=0; i<a->count; ++i) {
+        JamEvent note = a->events[i];
+        melody += note.part == LEAD;
+        if (!note.ping) continue;
+        ++replies;
+        for (int j=0; j<a->count; ++j) {
+            JamEvent lead = a->events[j];
+            assert(lead.part != LEAD || lead.tick+lead.length <= note.tick || note.tick+note.length <= lead.tick);
+        }
+    }
+    assert(melody == 8 && replies > 0);
+    jam_stop();
+    jam_part_knob(LEAD_REST,0);
+    jam_part_knob(LEAD_LENGTH,127);
+    JamLeadPhrase original, edited;
+    jam_lead_plan(&original,&jam_set,NULL,0);
+    assert(original.count == 9);
+    assert(original.notes[4].note == original.notes[0].note && original.notes[5].note == original.notes[1].note);
+    assert(original.notes[3].tick < 2*BAR && original.notes[3].tick+original.notes[3].length > 2*BAR);
+    jam_start(JAM_LIVE);
+    ticks(2*BAR+1);
+    held_btn = (1u<<B_EDIT)|(1u<<B_SEL);
+    ui_input_only();
+    held_btn = 0;
+    ui_input_only();
+    tap_button(B_ARP);
+    assert(part_editor == LD_MIX);
+    jam_lead_generate(1);
+    assert(jam_set.opening==0 && jam_set.ending==2);
+    jam_lead_plan(&edited,&jam_set,NULL,0);
+    assert(!memcmp(original.notes,edited.notes,4*sizeof(JamEvent)));
+    ticks(2*BAR);
+    assert(jam_capture(0,NULL)==JAM_OK);
+    ticks(PHRASE);
+    assert(jam_capture(1,NULL)==JAM_OK);
+    for (int slot=0; slot<2; ++slot) {
+        const JamLeadPhrase *expected = slot ? &edited : &original;
+        const JamTake *take = jam_take(slot);
+        int count=0;
+        for (int i=0; i<take->count; ++i)
+            if (take->events[i].part==LEAD) {
+                assert(count<expected->count);
+                assert(!memcmp(&take->events[i],&expected->notes[count++],sizeof(JamEvent)));
+            }
+        assert(count==expected->count);
+    }
+    ticks(2*BAR);
+    assert(jam_capture(1,NULL)==JAM_OK);
+    int carried=0;
+    const JamTake *shifted=jam_take(1);
+    for (int i=0;i<shifted->count;++i) {
+        JamEvent e=shifted->events[i];
+        if (e.part==LEAD && !e.tick && e.length==original.notes[3].tick+original.notes[3].length-2*BAR)
+            ++carried;
+    }
+    assert(carried==1);
+    jam_stop();
+    jam_global_edit(G_ROOT,0,5);
+    JamLeadPhrase transposed;
+    jam_lead_plan(&transposed,&jam_set,NULL,0);
+    for(int i=0;i<edited.count;++i) {
+        JamEvent e=edited.notes[i];
+        e.note+=5;
+        assert(!memcmp(&e,&transposed.notes[i],sizeof e));
+    }
+    JamTake keys = {0};
+    for(int i=0;i<4;++i) keys.bars[i].harmony = (JamChord){0,ROOT_CHORD,TRIAD};
+    jam_lead_plan(&transposed,&jam_set,&keys,0);
+    assert(transposed.notes[transposed.count-1].note%12==0);
+    jam_global_edit(G_SCALE,0,CUSTOM_SCALE);
+    for(int i=1;i<12;++i)
+        if (jam_edit_mask() & (1u<<i)) jam_toggle_scale_note((5+i)%12);
+    jam_lead_plan(&transposed,&jam_set,NULL,0);
+    unsigned octaves=0;
+    for(int i=0;i<transposed.count;++i) {
+        assert(transposed.notes[i].note%12==5 && transposed.notes[i].tick==edited.notes[i].tick);
+        octaves |= 1u<<(transposed.notes[i].note/12);
+    }
+    assert(octaves & (octaves-1));
+}
+
+static void check_navigation(void) {
+    const int buttons[] = {B_ENV, B_ARP, B_LFO, B_SEQ};
+    const int starts[] = {CH_OV, LD_PHRASE, BA_OV, DR_KIT};
+    const int modes[] = {JAM_LIVE, JAM_LIVE, 0, 1, JAM_SET};
+    for (int test = 0; test < 5; ++test) {
+        int mode = modes[test];
+        jam_stop();
+        if (test) {
+            jam_start(mode);
+            ticks(20);
+            assert(jam_queue(0) == JAM_OK);
+        }
+        int source = jam_source, pending = jam_pending, locks = jam_locks, tick = jam_tick;
+        for (int p = 0; p < 4; ++p) {
+            int count = p == 3 ? 6 : p == 1 ? 5 : 3;
+            for (int n = 0; n <= count; ++n) {
+                tap_button(buttons[p]);
+                assert(part_editor == starts[p] + n % count);
+            }
+        }
+        for (int global = 0; global < 3; ++global) {
+            tap_button(B_HOME);
+            assert(page == global);
+        }
+        assert(jam_mode == mode && jam_source == source && jam_pending == pending &&
+               jam_locks == locks && jam_playing == !!test && jam_tick == tick);
+    }
+    jam_stop();
+}
+
+static double hat_tail(int legacy) {
+    jam_init();
+    JamBar bar = {.level = {100}, .legacy_drums = legacy};
+    JamEvent hat = {.part = DRUMS, .note = 46, .velocity = 110, .length = 16};
+    int32_t audio[4096];
+    jam_note(&hat, &bar);
+    jam_render(audio, 512, 4096);
+    hat.note = 42;
+    hat.velocity = 0;
+    jam_note(&hat, &bar);
+    jam_render(audio, 2048, 4096);
+    double energy = 0;
+    for (int i = 3072; i < 4096; i += 2)
+        energy += (double)audio[i] * audio[i];
+    return energy;
 }
 
 static int send(unsigned cmd, unsigned id, unsigned offset, const uint8_t *body, unsigned n) {
@@ -334,7 +743,7 @@ static void check_files(void) {
         assert((unsigned)jam_encode(disk, sizeof disk) == n);
         assert(!memcmp(disk, attempt == 2 ? changed : original, n));
     }
-    disk[4] = 2;
+    disk[4] = 5;
     JamSet temp;
     assert(!jam_decode(disk, n, &temp));
     jam_start(JAM_SET);
@@ -449,10 +858,20 @@ int main(int argc, char **argv) {
     }
     if (argc == 2 && !strcmp(argv[1], "--test")) {
         make_set();
+        check_source_selection();
+        check_navigation();
         check_files();
         check_boundaries();
         check_phrase_hold();
         check_part_pages();
+        check_harmony();
+        check_ping_harmony();
+        check_custom_scale();
+        check_ryukyu();
+        check_lead();
+        check_borrowed_bass();
+        check_drum_editor();
+        assert(hat_tail(0) * 10 < hat_tail(1));
         for (int patch = 2; patch <= 5; ++patch)
             assert(keys_brightness(patch, 127) > keys_brightness(patch, 0));
         puts("PASS: panel capture, synth event log, bass lock, order, flash and USB round trips");
