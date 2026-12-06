@@ -15,6 +15,7 @@ class JamProcessor extends AudioWorkletProcessor {
         capture={slot,bar:c.status(1)};
       }
       if(cmd==="knob") c.jam_knob(arg,value);
+      if(cmd==="partKnob") c.jam_part_knob(arg,value);
       if(cmd==="save") {
         const n=c.snapshot();
         bytes=new Uint8Array(c.memory.buffer,c.file_ptr(),n).slice();
@@ -44,7 +45,8 @@ class JamProcessor extends AudioWorkletProcessor {
     const c=this.core;
     const state=Array.from({length:16+c.status(9)},(_,i)=>c.status(i));
     const name=new Uint8Array(c.memory.buffer,c.set_name(),25);
-    this.port.postMessage({state,name:String.fromCharCode(...name.slice(0,name.indexOf(0)))});
+    const parts=Array.from({length:10},(_,i)=>c.jam_part_value(i));
+    this.port.postMessage({state,parts,name:String.fromCharCode(...name.slice(0,name.indexOf(0)))});
   }
   process(_,outputs) {
     const c=this.core,[left,right]=outputs[0];

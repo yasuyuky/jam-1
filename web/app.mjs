@@ -6,17 +6,57 @@ const moduleReady=WebAssembly.compileStreaming(fetch("jam.wasm"));
 let ctx,node,starting,port,io=false,seq=0,state=[0,0,0,-1,-2,-1,0,0,0,0,104,2,32,72,64,28];
 const pending=new Map();
 const errors=["OK","Four complete bars are needed.","Both take slots are full.","Too many events in this take.","Choose a recorded take first.","Stop playback first.","Invalid or unsupported set."];
-const names=["Pulse","Energy","Vary","Echo"];
-for(const [i,label] of names.entries()) {
+const partControls=[
+  ["Sound",0,["Auto","Clav","EP","Organ","Synth"]], ["Tone",78],
+  ["Answer",1,["Off","Auto","More","Most"]], ["Echo",28], ["Level",88], ["Accent",82],
+  ["Level",104], ["Tone",55], ["Level",100], ["Hats",0,["Auto","Closed","Open"]]
+];
+// Indices follow the part-control enum in jam.h.
+const layouts={chord:[0,1,4,3],pings:[2,5],bass:[6,7],drums:[8,9]};
+let partValues=partControls.map(([,value])=>value);
+function addControl(page,cmd,i,label,value,choices) {
   const row=document.createElement("label");
-  row.innerHTML='<span></span><input type="range" min="0" max="127"><output></output>';
-  row.firstChild.textContent=label;
-  const slider=row.querySelector("input");
-  slider.value=state[12+i];
-  row.lastChild.value=slider.value;
-  slider.oninput=()=>run(async()=>{row.lastChild.value=slider.value;await request("knob",i,+slider.value);});
-  el("knobs").append(row);
+  const title=document.createElement("span");
+  title.textContent=label;
+  title.id=page+"Label"+i;
+  const input=document.createElement(choices?"select":"input");
+  input.setAttribute("aria-labelledby",title.id);
+  const output=document.createElement("output");
+  if(choices) {
+    choices.forEach((name,index)=>input.add(new Option(name,index)));
+  } else {
+    input.type="range";
+    input.min=page==="pings" && label==="Accent"?1:0;
+    input.max=127;
+    output.value=value;
+  }
+  input.value=value;
+  input.oninput=()=>{
+    const next=Number(input.value);
+    if(!choices) output.value=next;
+    run(()=>request(cmd,i,next));
+  };
+  row.append(title,input,output);
+  row.dataset.control=i;
+  el(page+"Controls").append(row);
 }
+["Pulse","Energy","Vary","Echo"].forEach((name,i)=>addControl("jam","knob",i,name,state[12+i]));
+for(const [page,indices] of Object.entries(layouts)) {
+  const group=document.createElement("div");
+  group.id=page+"Controls";
+  el("knobs").append(group);
+  for(const i of indices) {
+    const [label,value,choices]=partControls[i];
+    addControl(page,"partKnob",i,label,value,choices);
+  }
+}
+function showControlPage() {
+  for(const group of el("knobs").children)
+    group.hidden=group.id!==el("page").value+"Controls";
+}
+el("page").onchange=showControlPage;
+window.addEventListener("pageshow",showControlPage);
+showControlPage();
 for(const [i,label] of ["Drums","Bass","Keys"].entries()) {
   const row=document.createElement("label");
   row.innerHTML='<input type="checkbox" disabled> ';
@@ -24,7 +64,8 @@ for(const [i,label] of ["Drums","Bass","Keys"].entries()) {
   row.firstChild.onchange=()=>run(()=>action(3,i));
   el("locks").append(row);
 }
-function update(s,name) {
+function update(s,name,parts=partValues) {
+  partValues=parts;
   state=s;
   const [playing,bar,tick,mode,queued,source,locked,used,dirty,count,bpm,root]=s;
   el("bar").value=String(bar).padStart(3,"0");
@@ -41,11 +82,14 @@ function update(s,name) {
     el("add"+slot).disabled=playing || b.disabled;
   });
   el("locks").querySelectorAll("input").forEach((c,i)=>{c.disabled=source<0;c.checked=Boolean(locked&(1<<i));});
-  el("knobs").querySelectorAll("label").forEach((row,i)=>{
-    const slider=row.querySelector("input");
-    if(document.activeElement!==slider) slider.value=s[12+i];
-    row.lastChild.value=slider.value;
-  });
+  for(const group of el("knobs").children) {
+    const values=group.id==="jamControls"?s.slice(12,16):parts;
+    for(const row of group.children) {
+      const input=row.children[1];
+      if(document.activeElement!==input) input.value=values[row.dataset.control];
+      if(input.type==="range") row.lastChild.value=input.value;
+    }
+  }
   el("live").disabled=source<0;
   el("live").textContent=queued===-1?"Jam on next bar":"Return to jam";
   el("undo").disabled=playing || !count;
@@ -66,7 +110,7 @@ async function engine() {
     const seed=crypto.getRandomValues(new Uint32Array(1))[0];
     node=new AudioWorkletNode(ctx,"jam-1",{outputChannelCount:[2],processorOptions:{module,seed}});
     node.port.onmessage=({data})=>{
-      if(data.state) update(data.state,data.name);
+      if(data.state) update(data.state,data.name,data.parts);
       else { const p=pending.get(data.id); pending.delete(data.id); if(p) p(data); }
     };
     node.connect(ctx.destination);

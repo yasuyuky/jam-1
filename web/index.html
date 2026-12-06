@@ -12,7 +12,8 @@
 <h2 id="jam-title">Jam</h2>
 <div class="clock"><span>Bar <output id="bar">000</output></span><span>Beat <output id="beat">– / 4</output></span></div>
 <div class="row"><button id="play" class="accent">Play</button><button id="capture">Capture</button></div>
-<div id="knobs"></div>
+<div class="field control-page"><label for="page">Controls</label><select id="page"><option value="jam">Jam</option><option value="chord">Chord · ENV</option><option value="pings">Pings · ARP</option><option value="bass">Bass · LFO</option><option value="drums">Drums · SEQ</option></select></div>
+<div id="knobs"><div id="jamControls"></div></div>
 <div class="row"><button id="a" disabled>Take A</button><button id="b" disabled>Take B</button></div>
 <div id="locks" aria-label="Lock parts"></div>
 <button id="live" class="wide" disabled>Return to jam</button>
