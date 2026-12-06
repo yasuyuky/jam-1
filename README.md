@@ -21,6 +21,21 @@ To copy a set from a JAM-1 device, use a USB data cable, select **Connect USB**,
 
 The Mac workflow has been tested in Chrome on both an emulated and a physical FM-1. On the physical unit, Chrome downloaded a byte-for-byte copy of the uploaded set, including after a power cycle. The unit played the saved sixteen-bar order and stopped. macOS may show the previous firmware's MIDI port name after an update. The browser checks the JAM-1 protocol when connecting. LMMS imported the MIDI export, and all 448 notes in the example matched the native set in pitch, velocity and timing.
 
+### Edit a part while the band plays
+
+Tap a layer button on the FM-1 or choose its page under **Controls** in the browser. On the FM-1 the selected button lights up. Tap it again to return to the Jam knobs. Switching pages keeps the band playing and preserves take selection and locks.
+
+| FM-1 | Page | Encoders from left to right |
+| --- | --- | --- |
+| ENV | Chord | Sound (Auto, Clav, EP, Organ, Synth), Tone, Level, Echo |
+| ARP | Pings | Answer (Off, Auto, More, Most), Accent (reply velocity) |
+| LFO | Bass | Level, Tone (upper harmonic strength) |
+| SEQ | Drums | Level, Hats (Auto, Closed, Open) |
+
+Chord shapes the keyboard voice. Pings shapes its single-note replies. Both use the Keys sound, level, delay send and take lock. Turn Answer off to leave only chord comping. More adds replies in the second bar of each riff and Most can answer in both bars. Hats changes the sound of existing hi-hat hits.
+
+Part edits apply on the next live bar for an unlocked part. Echo is shared with the Jam page and responds as you turn it. To hear a comparison, capture A, select it, lock Bass and return to Jam. Choose Organ on Chord and Most on Pings. Let four complete edited bars play and capture B. Each take keeps its own sounds, levels, notes and echo changes when saved and reopened. The live part selectors return to their defaults on import.
+
 ## FM-1 controls
 
 | Control | Jam | Set |
@@ -29,13 +44,15 @@ The Mac workflow has been tested in Chrome on both an emulated and a physical FM
 | REC | Capture A, then B | Remove the last entry while stopped |
 | White keys 1–2 | Queue A or B for the next downbeat | Append A or B while stopped |
 | EDIT + white key 1 or 2 | Replace that take with the last four bars | |
+| EDIT + white key 5 | Switch Jam / Chord controls | |
 | White keys 3–5 | Lock drums, bass or keys from the selected take | |
 | HOME | Return to live generation on the next downbeat | Return to Jam |
-| SEQ | Open Set while stopped | Return to Jam while stopped |
+| ENV / ARP / LFO / SEQ | Select Chord / Pings / Bass / Drums | Select that part |
+| EDIT + SEQ | Open Set while stopped | Return to Jam while stopped |
 | SAVE | Store takes and order while stopped | Same |
 | GLO | Show peak audio processing load and underrun count | Same |
 
-The four encoders control Pulse, Energy, Vary and Echo. Turn Vary to zero to repeat the phrase you just heard. The lit take key shows the selected source and a queued take blinks until the downbeat. An asterisk beside a slot means its latest capture is in RAM. Each take holds up to 512 events at 96 ticks per quarter note. An order holds up to 32 entries.
+On the Jam page the four encoders control Pulse, Energy, Vary and Echo. Turn Vary to zero to repeat the phrase you just heard. The lit take key shows the selected source and a queued take blinks until the downbeat. An asterisk beside a slot means its latest capture is in RAM. Each take holds up to 512 events at 96 ticks per quarter note. An order holds up to 32 entries.
 
 ## Build and test
 
@@ -79,8 +96,8 @@ The linker reports the following allocations with the three instruments, delay l
 
 | Region | Used | Capacity | Remaining |
 | --- | ---: | ---: | ---: |
-| Application flash slot | 82,272 B | 581,564 B | 499,292 B |
-| Static data and BSS | 21,772 B | 98,304 B | 76,532 B |
+| Application flash slot | 83,312 B | 581,564 B | 498,252 B |
+| Static data and BSS | 21,852 B | 98,304 B | 76,452 B |
 | Sample and capture pool | 223,976 B | 278,528 B | 54,552 B |
 
 Two full takes occupy 8,392 bytes of the 16,128-byte flash frame used for one set. A third full take would exceed the 9,000-byte transfer buffer. The prototype keeps two slots pending measurements on a physical unit.
