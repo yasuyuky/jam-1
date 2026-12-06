@@ -25,6 +25,12 @@ static JamBar current;
 static const JamTake *playing_take;
 static int resume_source;
 static uint8_t applied[4];
+static const uint8_t part_defaults[PART_CONTROLS] = {
+    [KEY_SOUND] = SOUND_AUTO, [KEY_TONE] = 78, [KEY_ANSWER] = ANSWER_AUTO, [KEY_LEVEL] = 88,
+    [PING_VELOCITY] = 82, [BASS_LEVEL] = 104, [BASS_TONE] = 55, [DRUM_LEVEL] = 100,
+    [DRUM_HATS] = HATS_AUTO
+};
+static uint8_t part_controls[PART_CONTROLS], bar_answer, bar_ping_velocity, bar_hats;
 static uint8_t limit(int v) { return v < 0 ? 0 : v > 127 ? 127 : (uint8_t)v; }
 
 const JamTake *jam_take(int slot) {
@@ -33,6 +39,8 @@ const JamTake *jam_take(int slot) {
 
 void jam_reset_transport(void) {
     jam_stop();
+    for (int i = 0; i < PART_CONTROLS; ++i)
+        part_controls[i] = part_defaults[i];
     jam_bar = 0;
     jam_tick = 0;
     jam_mode = JAM_LIVE;
@@ -108,6 +116,26 @@ int jam_lock(int part) {
 void jam_knob(int k, int value) {
     if ((unsigned)k < 4)
         jam_knobs[k] = limit(value);
+}
+
+int jam_part_value(int control) {
+    if ((unsigned)control >= PART_CONTROLS)
+        return -1;
+    return control == KEY_ECHO ? jam_knobs[ECHO] : part_controls[control];
+}
+
+void jam_part_knob(int control, int value) {
+    if ((unsigned)control >= PART_CONTROLS)
+        return;
+    uint8_t v = limit(value);
+    switch (control) {
+    case KEY_ECHO: jam_knob(ECHO, v); return;
+    case KEY_SOUND: if (v > SOUND_SYNTH) v = SOUND_SYNTH; break;
+    case KEY_ANSWER: if (v > ANSWER_MOST) v = ANSWER_MOST; break;
+    case DRUM_HATS: if (v > HATS_OPEN) v = HATS_OPEN; break;
+    case PING_VELOCITY: if (!v) v = 1; break;
+    }
+    part_controls[control] = v;
 }
 
 int jam_order(int slot) {
@@ -188,13 +216,18 @@ static void bar_start(int cut) {
     applied[ENERGY] = jam_knobs[ENERGY];
     applied[ECHO] = jam_knobs[ECHO];
     current = (JamBar){.patch = {0, 1, 2},
-                       .level = {100, 104, 88},
-                       .tone = {72, 55, 78},
+                       .level = {part_controls[DRUM_LEVEL], part_controls[BASS_LEVEL], part_controls[KEY_LEVEL]},
+                       .tone = {72, part_controls[BASS_TONE], part_controls[KEY_TONE]},
                        .chord = phrase_bar / 2,
                        .riff_bar = phrase_bar % 2};
     for (int k = 0; k < 4; ++k)
         current.knobs[k] = applied[k];
     current.patch[KEYS] = applied[PULSE] >= 80 ? 5 : style == 2 ? 4 : applied[ENERGY] < 50 ? 3 : 2;
+    if (part_controls[KEY_SOUND] != SOUND_AUTO)
+        current.patch[KEYS] = part_controls[KEY_SOUND] + 1;
+    bar_answer = part_controls[KEY_ANSWER];
+    bar_ping_velocity = part_controls[PING_VELOCITY];
+    bar_hats = part_controls[DRUM_HATS];
     if (take && lock_mask()) {
         const JamBar *saved = &take->bars[phrase_bar];
         current.chord = saved->chord;
@@ -264,8 +297,10 @@ static void play_step(int step) {
         hit(DRUMS, 36, step ? 98 : 116, 18);
     if (step == 4 || step == 12)
         hit(DRUMS, 38, 105, 16);
-    if ((step % 2 == 0 && (energy >= 28 || step % 4 == 2)) || (energy > 94 && step % 4 == 3))
-        hit(DRUMS, energy > 80 && step % 4 == 2 ? 46 : 42, step % 4 ? 69 : 85, 12);
+    if ((step % 2 == 0 && (energy >= 28 || step % 4 == 2)) || (energy > 94 && step % 4 == 3)) {
+        int open = bar_hats == HATS_OPEN || (bar_hats == HATS_AUTO && energy > 80 && step % 4 == 2);
+        hit(DRUMS, open ? 46 : 42, step % 4 ? 69 : 85, 12);
+    }
     if (fill && step > 12)
         hit(DRUMS, step == 15 ? 45 : 38, 45 + (step - 12) * 14, 12);
     if (!fill && !(riff & accent) && !(style == 2 && energy < 50)) {
@@ -278,8 +313,11 @@ static void play_step(int step) {
                     pulse >= 80                 ? 16
                     : step == 14 && energy < 78 ? 60
                                                 : 32);
-        } else if (style == 2 && current.riff_bar && step % 4 == 1)
-            hit(KEYS, 72 + jam_set.root + (step < 8 ? 5 : 3), 82, 28);
+        } else if (step % 4 == 1 && bar_answer != ANSWER_OFF) {
+            int answer_bar = current.riff_bar && (style == 2 || bar_answer >= ANSWER_MORE);
+            if (answer_bar || bar_answer == ANSWER_MOST)
+                hit(KEYS, 72 + jam_set.root + (step < 8 ? 5 : 3), bar_ping_velocity, 28);
+        }
     }
 }
 

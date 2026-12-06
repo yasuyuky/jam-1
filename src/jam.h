@@ -4,6 +4,11 @@
 
 enum { DRUMS, BASS, KEYS, CONTROL };
 enum { PULSE, ENERGY, VARY, ECHO };
+enum { KEY_SOUND, KEY_TONE, KEY_ANSWER, KEY_ECHO, KEY_LEVEL, PING_VELOCITY,
+       BASS_LEVEL, BASS_TONE, DRUM_LEVEL, DRUM_HATS, PART_CONTROLS };
+enum { SOUND_AUTO, SOUND_CLAV, SOUND_EP, SOUND_ORGAN, SOUND_SYNTH };
+enum { HATS_AUTO, HATS_CLOSED, HATS_OPEN };
+enum { ANSWER_OFF, ANSWER_AUTO, ANSWER_MORE, ANSWER_MOST };
 enum {
     JAM_LIVE = -1,
     JAM_SET = 2,
@@ -57,6 +62,8 @@ int jam_queue(int mode);
 int jam_lock(int part);
 void jam_knob(int knob, int value);
 int jam_capture(int slot, uint32_t *at_bar); /* -1 finds a free slot */
+int jam_part_value(int knob);
+void jam_part_knob(int knob, int value);
 int jam_order(int slot);   /* -1 removes the last entry */
 const JamTake *jam_take(int slot);
 void jam_reset_transport(void);
