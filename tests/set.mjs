@@ -43,6 +43,55 @@ test("fresh seeds change the live take",()=>{
   assert.notDeepEqual(capture(0),capture(12345));
 });
 
+test("browser captures a Keys edit over A's locked bass and reopens both sounds",()=>{
+  const c=browserEngine();
+  function reachBar(bar) {
+    while(c.status(1)<bar) c.render(256);
+  }
+  c.action(0,0);
+  reachBar(5);
+  assert.equal(c.action(1,0),0);
+  assert.equal(c.action(2,0),0);
+  reachBar(6);
+  assert.equal(c.action(3,1),0);
+  assert.equal(c.action(2,-1),0);
+  reachBar(7);
+  c.jam_part_knob(0,4);
+  c.jam_part_knob(1,100);
+  c.jam_part_knob(2,3);
+  c.jam_part_knob(3,81);
+  assert.equal(c.status(15),81);
+  // Start B at the next full phrase so the locked riff aligns with A.
+  reachBar(15);
+  assert.equal(c.action(1,1),0);
+  c.action(0,0);
+  const file=snapshot(c);
+  const view=new DataView(file.buffer,file.byteOffset,file.byteLength);
+  function take(offset) {
+    const bass=[], replies=[], sounds=[];
+    for(let b=0;b<4;b++) {
+      const bar=offset+b*15;
+      sounds.push([file[bar+6],file[bar+12],file[bar+3]]);
+    }
+    const count=view.getUint16(offset+60,true);
+    let pos=offset+62;
+    for(let i=0;i<count;i++,pos+=8) {
+      if(file[pos+4]===1) bass.push(file.slice(pos,pos+8));
+      if(file[pos+4]===2 && file[pos+5]>=72) replies.push(file[pos+5]);
+    }
+    return {bass,replies,sounds,end:pos};
+  }
+  const a=take(72), b=take(a.end);
+  assert(a.bass.length>0);
+  assert.deepEqual(b.bass,a.bass);
+  assert.deepEqual(a.sounds,Array(4).fill([2,78,28]));
+  assert.deepEqual(b.sounds,Array(4).fill([5,100,81]));
+  assert(b.replies.length>a.replies.length);
+  assert.equal(load(c,file),1);
+  assert.deepEqual(snapshot(c),file);
+  assert.deepEqual([0,1,2].map(i=>c.jam_part_value(i)),[0,78,1]);
+});
+
 test("browser opens the device file, renders audio, and rejects a broken import atomically",()=>{
   const c=browserEngine();
   c.jam_mix_seed(98765);
