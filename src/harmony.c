@@ -186,7 +186,7 @@ void jam_generate(int progression) {
         if (!(jam_locks & (1u<<LEAD))) {
             ++jam_set.opening;
             ++jam_set.ending;
-            jam_require_version(4);
+            jam_require_version(RIFF_VERSION);
         }
     }
     jam_require_version(2);
