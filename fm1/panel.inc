@@ -111,7 +111,7 @@ static void ui_input_only(void) {
         if (jam_playing)
             jam_stop();
         else
-            jam_start(page == PAGE_SET ? JAM_SET : JAM_LIVE);
+            jam_start(page == PAGE_SET ? JAM_SET : jam_mode);
         jam_unguard(f);
         if (page == PAGE_SET && !jam_set.count)
             ui_say("ORDER IS EMPTY", "");

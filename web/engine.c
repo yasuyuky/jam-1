@@ -27,7 +27,7 @@ int action(int cmd, int arg) {
         if (jam_playing)
             jam_stop();
         else
-            jam_start(JAM_LIVE);
+            jam_start(jam_mode);
         return JAM_OK;
     case 1:
         return jam_capture(arg, 0);

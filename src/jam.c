@@ -96,9 +96,11 @@ int jam_queue(int mode) {
         return JAM_INVALID;
     if (mode >= 0 && !jam_take(mode))
         return JAM_EMPTY;
-    if (!jam_playing)
-        jam_start(mode);
-    else {
+    if (!jam_playing) {
+        jam_mode = mode;
+        if (mode >= 0)
+            jam_source = mode;
+    } else {
         if (mode == JAM_LIVE)
             resume_source = jam_pending >= 0 ? jam_pending : jam_source;
         jam_pending = mode;
