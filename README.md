@@ -1,6 +1,6 @@
 # JAM-1
 
-JAM-1 is experimental custom firmware for the M-VAVE FM-1. A drum kit, fingerstyle bass and keys improvise over a four-bar Dorian vamp. When you hear a phrase worth keeping, press **REC** to capture the last four complete bars. Lock one player's part, let the other two respond, and keep that version in a second slot.
+JAM-1 is experimental custom firmware for the M-VAVE FM-1. Drums, bass, chord stabs, an optional melodic Lead and answering pings improvise over a four-bar progression. The opening vamp is in D Dorian. When you hear a phrase worth keeping, press **REC** to capture the last four complete bars. Lock one player's part, let the other parts respond, and keep that version in a second slot.
 
 ## Play on a Mac
 
@@ -21,38 +21,45 @@ To copy a set from a JAM-1 device, use a USB data cable, select **Connect USB**,
 
 The Mac workflow has been tested in Chrome on both an emulated and a physical FM-1. On the physical unit, Chrome downloaded a byte-for-byte copy of the uploaded set, including after a power cycle. The unit played the saved sixteen-bar order and stopped. macOS may show the previous firmware's MIDI port name after an update. The browser checks the JAM-1 protocol when connecting. LMMS imported the MIDI export, and all 448 notes in the example matched the native set in pitch, velocity and timing.
 
-### Edit a part while the band plays
+### Build a progression and drum pattern
 
-Tap a layer button on the FM-1 or choose its page under **Controls** in the browser. On the FM-1 the selected button lights up. Tap it again to return to the Jam knobs. Switching pages keeps the band playing and preserves take selection and locks.
-
-| FM-1 | Page | Encoders from left to right |
-| --- | --- | --- |
-| ENV | Chord | Sound (Auto, Clav, EP, Organ, Synth), Tone, Level, Echo |
-| ARP | Pings | Answer (Off, Auto, More, Most), Accent (reply velocity) |
-| LFO | Bass | Level, Tone (upper harmonic strength) |
-| SEQ | Drums | Level, Hats (Auto, Closed, Open) |
-
-Chord shapes the keyboard voice. Pings shapes its single-note replies. Both use the Keys sound, level, delay send and take lock. Turn Answer off to leave only chord comping. More adds replies in the second bar of each riff and Most can answer in both bars. Hats changes the sound of existing hi-hat hits.
-
-Part edits apply on the next live bar for an unlocked part. Echo is shared with the Jam page and responds as you turn it. To hear a comparison, capture A, select it, lock Bass and return to Jam. Choose Organ on Chord and Most on Pings. Let four complete edited bars play and capture B. Each take keeps its own sounds, levels, notes and echo changes when saved and reopened. The live part selectors return to their defaults on import.
+1. Open **Global Scale**. Set the root with K2 or a piano key and the scale with K3. K3 offers all seven diatonic modes, major and minor pentatonic, Custom, and Ryukyu. With C as the root, Ryukyu uses C, E, F, G and B. In a preset, EDIT + white key 1, 2 or 3 selects Major, Natural minor or Dorian. In **Custom**, hold EDIT and tap a key to add or remove that note. The tonic stays on. An ordinary key press changes the root and transposes the whole scale. In the browser, use **Root** to transpose and click the note buttons to edit. Custom starts from Dorian and remembers your selection when you switch presets. K1 changes tempo and K4 adds swing. Press SEL (**Generate phrase** in the browser) to generate a new melodic variation.
+2. Open **Global Progression**. K1 selects one of four bars. Set slot 2 to E♭maj7 by tapping E♭ and choosing Major and maj7 with K3 and K4. Press SEL to generate the surrounding chords. Written slots keep their literal chords. Hold inherits the preceding chord, including across the loop boundary. Use K2 to return a slot to Generated.
+3. Press **SEQ** for the kit, then again for Kick. The sixteen white keys (F3–G5) span one bar. Tap a step to flip and pin it, or hold EDIT and tap to release it. Press SEL to regenerate the lane around its pinned hits and rests. On Kit, SEL regenerates all five lanes. In the browser, choose a lane and click its cells. Enable **Release pins** to return individual cells to the generator.
+4. Press **PLAY** to listen. During live playback, drum and sound edits apply at the next bar. Root, scale, progression and melodic variations apply together at the next four-bar boundary. While auditioning a take, edits prepare the next live performance. REC captures what actually played.
 
 ## FM-1 controls
 
-| Control | Jam | Set |
+| Button | Repeated presses | ALGORITHM |
 | --- | --- | --- |
-| PLAY | Start or stop the band | Play the order once or stop |
-| REC | Capture A, then B | Remove the last entry while stopped |
-| White keys 1–2 | Queue A or B for the next downbeat | Append A or B while stopped |
-| EDIT + white key 1 or 2 | Replace that take with the last four bars | |
-| EDIT + white key 5 | Switch Jam / Chord controls | |
-| White keys 3–5 | Lock drums, bass or keys from the selected take | |
-| HOME | Return to live generation on the next downbeat | Return to Jam |
-| ENV / ARP / LFO / SEQ | Select Chord / Pings / Bass / Drums | Select that part |
-| EDIT + SEQ | Open Set while stopped | Return to Jam while stopped |
-| SAVE | Store takes and order while stopped | Same |
-| GLO | Show peak audio processing load and underrun count | Same |
+| HOME | Global Groove → Scale → Progression | |
+| ENV | Chord → Voicing → Tone | Chord instrument |
+| ARP | Lead Phrase → Lead Mix → Pings → Ping Rhythm → Ping Tone | Lead or Pings sound |
+| LFO | Bass → Riff → Tone | Bass instrument |
+| SEQ | Kit → Kick → Snare → Open Hat → Closed Hat → Clap | Whole kit or the selected voice |
 
-On the Jam page the four encoders control Pulse, Energy, Vary and Echo. Turn Vary to zero to repeat the phrase you just heard. The lit take key shows the selected source and a queued take blinks until the downbeat. An asterisk beside a slot means its latest capture is in RAM. Each take holds up to 512 events at 96 ticks per quarter note. An order holds up to 32 entries.
+Entering a part opens its first page. Read the four knob faces left to right for K1–K4. On a drum lane they control density, accent, variation and level. Selecting a whole kit loads all five voices. Chord and Pings have independent sounds and envelopes and share the Keys take lock.
+
+| Control | Live editors | Set |
+| --- | --- | --- |
+| PLAY | Start or stop the selected source | Start the order or stop |
+| REC | Capture the last four complete bars into A, then B | Remove the last entry while stopped |
+| Groove white keys 1 / 2 / 6 | Select A / B / Live. Start with PLAY when stopped, or switch at the next downbeat while running. | White keys 1–2 append A or B while stopped |
+| Groove white keys 3–5 / 7 | Toggle Drums, Bass, Keys / Lead locks from the selected take | |
+| EDIT + Groove white key 1 or 2 | Replace take A or B | |
+| EDIT + SEQ | Open Set while stopped | Return to Groove while stopped |
+| SAVE | Save takes, order and editor settings while stopped | Same |
+| GLO | Show peak audio load, underruns and panel frames per second | Same |
+
+HOME changes the editor and preserves the transport and its selected source. The Groove knobs control Pulse, Energy, Vary and Echo. A capture marked with an asterisk is in RAM. Each take holds up to 512 events at 96 ticks per quarter note. The order holds up to 32 entries.
+
+On either Lead page, white key 1 switches the melody on or off. Start with C Ryukyu and a held C chord to hear the opening climb E–F–G and the return through B to the upper C. Set Pings Answer to More to hear replies in the rests. Phrase adjusts Range, Leap, Length and Rest. Mix adjusts Level, Brightness, Register and Echo.
+
+Press SEL for a new four-bar melody or EDIT + SEL for a new ending. The browser offers **New phrase** and **New ending**. The underline marks the edited bars and the vertical cursor follows playback. Phrase edits take effect at the next four-bar boundary. Mix and enable changes take effect at the next live bar. Set Vary to zero to repeat a phrase. The Lead lock plays its take, including its rests. The Lead on/off switch controls the live generator when the lock is released.
+
+Lead edits use version 4, which stores the phrase seeds, controls and captured Lead sounds. Older sets open with Lead off. MIDI exports from v4 include a Lead track on channel 4.
+
+Sets using the additional scales or custom notes are saved as version 3. The editor continues to open v1 and v2 files. Version 2 sets save the generation seeds, progression, controls, drum pins and resolved sounds for captured bars. Version 1 sets open with their original timing and shared keyboard sound. MIDI export uses the captured notes and sends independent chord and ping programs on separate channels of the Keys track.
 
 ## Build and test
 
@@ -88,19 +95,19 @@ The build checks the three SDK files against the platform's SHA-256 digests and 
 python3 tests/device.py /path/to/fm1-live build/jam-1.fwsc build/demo/evening-jam.jam1
 ```
 
-The test boots the package, writes a set over emulated USB MIDI, interrupts a second import and compares the file read after reboot with the original. In a separate strict-mode run, the emulated FM-1 captured take A and served a USB read during playback. Its panel showed a peak of 18% for the latest measurement window and zero underruns at bar 6. Audio headroom during capture and USB reads still needs measurement on the physical unit. See the [design and acceptance criteria](DESIGN.md) and the [FM-1 emulator](https://github.com/joakimeriksson/fm1-emu).
+The test boots the package, writes a set over emulated USB MIDI, interrupts a second import and compares the file read after reboot with the original. On a physical FM-1, the update preserved both takes and their four-entry order. After the instrument restarted, all 2,032 bytes of its version 1 set matched the pre-update USB backup.
+
+| GLO readout | Peak audio load | Underruns | Panel refresh |
+| --- | ---: | ---: | ---: |
+| Physical FM-1 during playback with the v2 firmware, read from the panel | 26% | 0 | 10 fps |
+| Strict emulator with the v4 firmware, sustained Lead and four drum hits per sixteenth during USB readback | 53% | 0 | 9 fps |
+| Strict emulator with the v2 firmware at bar 6 in a run with playback, capture and a USB read | 23% | 0 | 9 fps |
+
+See the [design and acceptance criteria](DESIGN.md) and the [FM-1 emulator](https://github.com/joakimeriksson/fm1-emu).
 
 ### Capacity on the FM-1
 
-The linker reports the following allocations with the three instruments, delay line and capture history included.
-
-| Region | Used | Capacity | Remaining |
-| --- | ---: | ---: | ---: |
-| Application flash slot | 83,312 B | 581,564 B | 498,252 B |
-| Static data and BSS | 21,852 B | 98,304 B | 76,452 B |
-| Sample and capture pool | 223,976 B | 278,528 B | 54,552 B |
-
-Two full takes occupy 8,392 bytes of the 16,128-byte flash frame used for one set. A third full take would exceed the 9,000-byte transfer buffer. The prototype keeps two slots pending measurements on a physical unit.
+The firmware build reports application size, static RAM and pool usage against their linker limits. The two take slots share a 9,000-byte transfer buffer. A compile-time check verifies that two full 512-event takes and the version 4 editor settings fit. The emulator transferred two full takes (8,742 bytes) and returned a byte-identical set after reboot.
 
 ## Credits
 

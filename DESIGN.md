@@ -63,11 +63,11 @@ Write to flash while playback is stopped. On import, stage the incoming set and 
 
 ## Part editing and global controls
 
-### Part pages on the FM-1 and Mac
+### Original part pages (v1)
 
 Capture a take in A, lock its bass, return to Jam and give the keyboard player a different sound and response. Capture the result in B. The two bass performances should match while the keys keep their own sound and notes on every replay, including after a save and restore.
 
-The FM-1 follows DUB-1's layer-button layout. A tap opens the matching editor and lights its button. Another tap on the active layer returns to Jam. EDIT + SEQ opens or closes the Set editor while stopped. HOME keeps its transport action of returning to live generation. EDIT + white key 5 also opens Chord, and white key 5 alone still locks Keys. The Mac control selector offers the same four part pages.
+The v1 firmware used the following controls. See [Performance controls](#performance-controls) for the current layout. A tap opens the matching editor and lights its button. Another tap on the active layer returns to Jam. EDIT + SEQ opens or closes the Set editor while stopped. HOME keeps its transport action of returning to live generation. EDIT + white key 5 also opens Chord, and white key 5 alone still locks Keys. The Mac control selector offers the same four part pages.
 
 | Button | Page | Controls and behavior |
 | --- | --- | --- |
@@ -78,11 +78,125 @@ The FM-1 follows DUB-1's layer-button layout. A tap opens the matching editor an
 
 Chord and Pings share the Keys event track, patch, mix and lock. Page changes preserve transport, take selection, and locks. All part controls latch on the next live bar except Echo, which retains its tick-timed automation. Captures store resolved sounds and levels in the existing bar snapshots. Ping velocities and hat choices are already in the note events. The v1 layout supports playback and transfer of these edits. Opening a set resets live part editor choices while its takes recall their captured performances.
 
-### Subsequent increments
+## Performance controls
 
-1. Give Bass a sound selector and controls for articulation, note length and approach notes. Give Drums kit selection, ghost notes and kick alignment with the bass. Add a phrase-only lock to audition another sound over the same notes.
-2. Add a Global page with tempo, tap tempo and shared swing. Then add root, scale and a one- or two-chord progression. Queue harmonic changes at the next four-bar boundary. Define how locked pitches follow a new harmony before enabling transposition during a jam.
-3. Extend the tempo-synced delay with division, feedback and per-part sends. Measure audio load and delay memory on the FM-1 at the slowest supported tempo.
-4. Try one-shot fill, break and drop cues, selective mutation of the last bar of a take, and independent sound and playing-style presets. Capture should always preserve the result the player heard.
+Start with D Dorian, generate a progression, keep the second chord, then build a drum groove around it. Pin a kick on beat one and silence an unwanted pickup. Generate another variation while those two decisions stay in place. REC still captures the last four complete bars as heard. The [playing guide](README.md#fm-1-controls) lists the panel gestures for these pages.
 
-For Global, start with the set's existing 64–180 BPM range and root pitch class. Make tempo changes preserve the current tick and keep the delay in sync. Apply swing to new performances before capture so replay uses the stored timing. Offer Dorian, minor and major with progressions expressed in scale degrees. Keep A and B available at their recorded pitches when auditioning a different live harmony. A useful first test is to capture a swung bass riff, change the live groove, and compare its recorded ticks before and after saving the set.
+### Navigation and transport
+
+The first press of a part button opens its overview. Further presses advance one page per press and wrap to the overview. Entering from another part starts at its overview. The illuminated button identifies the part, and the display names the page and its position, such as `DRUMS · SNARE 3/6`. ALGORITHM always selects a sound within the current part.
+
+| Button | Page cycle | ALGORITHM target |
+| --- | --- | --- |
+| ENV | Chord → Voicing → Tone | Chord instrument on every page |
+| ARP | Pings → Rhythm → Tone | Single-note reply instrument on every page |
+| LFO | Bass → Riff → Tone | Bass instrument on every page |
+| SEQ | Kit → Kick → Snare → Open Hat → Closed Hat → Clap | Whole kit on Kit. Only the selected drum voice on a lane page. |
+| HOME | Global Groove → Global Scale → Global Progression | Sound selection belongs to the four part buttons. |
+
+The [proposed Lead part](#proposed-lead-part) extends ARP with two Lead pages. The table above describes the current firmware.
+
+Use these initial encoder labels on the part pages. A dash leaves the encoder idle and its knob face dim.
+
+| Part | Overview (K1–K4) | Second page (K1–K4) | Third page (K1–K4) |
+| --- | --- | --- | --- |
+| Chord | Level, Density, Gate, Echo | Inversion, Spread, Register, Voices | Brightness, Attack, Release, — |
+| Pings | Answer, Accent, Level, Echo | Subdivision, Gate, Octave, Variation | Brightness, Attack, Release, — |
+| Bass | Level, Tone, Gate, Density | Riff length, Syncopation, Octave, Approach | Brightness, Attack, Release, — |
+| Drums | Kit level, Density, Accent, Variation | Kick and subsequent lane pages use the four lane controls below | Same lane controls |
+
+Kit density, accent and variation act across the kit. Lane controls refine the selected voice. Unassigned keys, SEL and ALGORITHM have no action on pages without a binding. Consume EDIT + SEQ before plain SEQ: while running, show “Stop to open Set” and keep the page. EDIT alone arms a modifier without changing a page.
+
+Give Chord and Pings independent patch IDs and voice routing so changing the ping sound leaves the chord attacks intact. The existing Keys lock can still lock both performances together. For drums, choosing a whole kit loads its five voice defaults. Turning ALGORITHM on Snare then replaces just that snare. Display the resulting kit as customized. Apply sound changes to new attacks from the next bar and let sounding notes finish.
+
+HOME only opens or cycles Global pages. It preserves the running clock, stopped state, live/take/set source, queued transition and locks. PLAY starts or stops the selected source. On Global Groove, white keys 1–2 select A/B, white keys 3–5 operate the existing locks, and white key 6 selects Live. A source selected while stopped is armed for PLAY. A source selected while running changes on the next downbeat. The browser's Return to jam action follows the same rule. EDIT + SEQ remains the stopped-only Set shortcut, and PLAY on Set starts its order.
+
+The active page owns its key gestures. Restrict EDIT + white 1/2 for replacing a take to Global Groove. Retire EDIT + white 5 for Chord once ENV provides direct access. On Scale, Progression and drum lane pages, key gestures edit only the item shown. REC keeps its capture role throughout the live editors. The browser offers named pages, the current voice selector and clickable keys or steps with the same effects.
+
+### Scale and melodic generation
+
+On Global Groove, keep the four performance macros. On Global Scale, the four knobs are Tempo (64–180 BPM), Root, Scale and Swing. K3 selects Major, Natural Minor, Dorian, Mixolydian, Lydian, Phrygian, Locrian, Major Pentatonic, Minor Pentatonic, Custom or Ryukyu. The Ryukyu preset uses intervals of 0, 4, 5, 7 and 11 semitones above the root. In a preset, tap a key for the root or hold EDIT and tap white key 1, 2 or 3 for the original three scales. In Custom, tap a key for the root and use EDIT + any key to toggle that pitch in the scale. Keep the tonic enabled and store intervals relative to it so the pattern transposes with the root. Custom starts with the Dorian intervals and keeps its edits when selecting another preset. The browser uses the root selector and twelve toggle buttons in Custom. Light the selected notes and mark the root.
+
+Scale edits latch at the same four-bar boundary as progression changes. Generate chords from available tones. When the scale cannot supply a supported triad, use an open fifth if available, otherwise the root alone. Written slots keep their literal chords. Version 3 uses the two spare header bytes for the custom interval mask and retains the v2 take stream. Sets that use only the original features can still be saved in the previous format.
+
+Generate bass, chord voicings and pings from scale degrees and the active progression slot. For example, D Dorian includes B natural, so a generated IV chord can be G major and a ping can answer on B. Switching to D natural minor changes that degree to B-flat. Preserve the rhythmic motif while resolving new pitches. Vary controls how much the next phrase differs. SEL on Scale explicitly generates a new four-bar melodic phrase for the unlocked pitched parts.
+
+While stopped, harmonic edits update the preview. While playing live, commit the latest root, scale, progression edits and melodic regeneration together at the next four-bar boundary. Display the pending key beside the sounding key until then. The live phrase starts at bar 1 on entry to Live and repeats every four bars, independently of REC. Tempo changes apply on the next tick and preserve the clock position. Swing applies from the next live bar before capture. Take and Set playback use recorded pitches and ticks. A locked bass keeps its recorded notes even if the live harmony moves. Show its lock indicator so that choice is visible. Locks require a selected take. While auditioning A/B or a Set, editors can preview changes marked “Next live”; apply them on entry to Live. Keep recorded sound and the playback playhead visible separately from that preview.
+
+### Progression editor
+
+DUB-1 lets the player keep a chord they wrote while its harmonic walk supplies the surrounding slots. It also distinguishes the playing slot from the one being edited. Adopt those two ideas in a four-slot loop, one slot per bar, so a full pass fits one JAM-1 capture. The opening vamp can be written as Dm9, Hold, G13, Hold. [DUB-1 v1.6 manual, Chords and Walk pages](https://github.com/sbegueria/fm1-dub/blob/97c320e7c91005d4881f0f76b92bdf722c47228f/docs/MANUAL.md)
+
+On Global Progression, K1 selects the slot, K2 selects Generated / Written / Hold, K3 sets chord quality and K4 sets extension. Tap a keyboard note to write the selected root. Editing root, quality or extension marks that slot Written. Choosing Written with K2 copies the chord currently resolved in that slot, including a held chord. Returning it to Generated releases it to the walk. SEL generates a new progression with a bias toward nearby scale degrees and a return to the tonic. Preserve Written and Hold slots on every pass.
+
+Generated slots follow root and scale. Written chords retain their literal root, quality and extension, which allows borrowed chords. Bass can land on their roots, and chord voicings use their written tones. Other generated melodic notes use the selected scale. Hold sustains the preceding harmony across a bar. At loop entry it inherits the last non-Hold slot in cyclic order, or the tonic triad if all four hold. Show the four chord names, slot type, sounding slot and edit cursor together. For example, writing E♭maj7 into slot 2 and pressing SEL should let the player audition different approaches to that same chord.
+
+### Sixteen-step drum lanes
+
+Use the sixteen **white** keys from F3 through G5, left to right. Each group of four is one beat in a one-bar 4/4 pattern. On Kit, show all five lanes. Press SEQ again to enter Kick, then cycle through the other lanes. In a lane, use K1 for hit density, K2 for accent strength, K3 for variation and K4 for level. Turn ALGORITHM to audition that lane's voice. The initial pattern comes from the generator, so the first visit already shows the rhythm the player hears.
+
+Each step has three states: generated, forced hit or forced rest. A white-key tap flips the displayed hit/rest and pins that result. Further taps flip the pinned value. EDIT + that key releases just that step to generation. SEL generates a fresh candidate for the selected lane, or for all five lanes on Kit. Generation and automatic variation fill only unpinned steps. A forced rest stays silent through fills. Apply the edited pattern on the next bar while live. Multiple edits before that downbeat accumulate in the pending bar. Resolve simultaneous hat hits after applying pins. A pinned hit wins over a generated hit on the other hat. When both have the same priority, play the closed hat; a later closed hit also chokes a ringing open hat. Retain both step settings and mark the suppressed hit on the grid. Step positions follow physical white keys across octave shifts; root entry uses pitch class.
+
+For example, pin Kick step 1 on and step 16 off, then regenerate Kick twice. Both candidates must preserve those steps and leave the other four lanes alone. Indicate generated hits, pinned hits and pinned rests separately on screen. Flash the current step independently of those marks.
+
+### Performance display
+
+Use the FM-1's 240 × 240 display in three bands. The header shows source (Live, A, B or Set), current chord, bar and beat. The center shows the pattern being played: a five-row, sixteen-column drum grid on Kit, a highlighted row in a lane editor, a pitch-and-onset strip for Bass or Pings, or the progression and lit chord tones on Chord. On playback, derive this view from captured events. Keep a playhead over the current step and outline an edited or queued item separately.
+
+Reserve the bottom band for four knob faces aligned with K1–K4. Draw a dim circular track behind each parameter's pointer and filled arc, with the value or choice at its center and the label below. Use ticks for discrete choices. Use shape as well as brightness for selected, pinned and pending states. Show the part's ALGORITHM sound name above the knobs. Refresh the display from sequencer snapshots outside the audio callback. The browser can use more space while retaining the same ordering and symbols.
+
+### Delivery and acceptance
+
+1. Ship navigation and the display frame first. Cycle every button from stopped, live, A/B playback and Set playback. Verify that only explicit transport or source actions affect playback. Verify that HOME never starts or stops the clock.
+2. Add scale and progression generation. Compare knob and keyboard entry for D Dorian. Pin a written chord, regenerate its neighbors, change scale during bar 3 and check the sounding chord and note trace on both sides of the phrase boundary.
+3. Add drum generation, pins and per-part voices. Verify all sixteen key-to-step positions, repeated SEQ wraparound, isolated lane regeneration, hat choke and independent chord/ping timbres. Test the densest supported phrase against the capture budget and measure display refresh with audio running on the FM-1.
+4. Version the native set format for independent voice IDs, live generation settings, seeds, written chords and drum pins. Continue reading v1 takes with their shared keyboard patch and original event timing. Save and reopen a new set and check both the rendered performance and the editable generation state. Keep MIDI export based on the realized notes and timing.
+
+The shared delay division, feedback and per-part sends remain a later Global FX page. Other follow-ups include a phrase-only lock for auditioning a sound over captured notes, bass articulation and approach notes, kick alignment with the bass, fill/break/drop cues and selective mutation of a take's last bar.
+
+## Lead part
+
+Lead carries a monophonic four-bar tune. Pings answers in the spaces between its phrases. Give each its own sound, level and enable control so the player can hear Lead alone, Pings alone, or their exchange. Start with Lead off in new and imported sets. Selecting Ryukyu changes the available pitches. The player chooses when to bring in a melody.
+
+### A phrase to play toward
+
+Set the root to C, choose Ryukyu and hold a C chord for four bars. Set Pings Answer to More so it can reply in bar 2. Keep the groove running under this phrase.
+
+| Bar | Lead | Space for the band |
+| --- | --- | --- |
+| 1 | E4–F4–G4, holding G | Chord leaves the opening attack clear. |
+| 2 | Rest | Pings has room for a short answer. |
+| 3 | Recall E4–F4, then rise through G4–B4 to C5 | Pings leaves the climb clear. |
+| 4 | Let C5 ring into the bar, then breathe | A reply can enter after C5 ends. |
+
+The repeated E–F makes the opening recognizable. The leap from G to B and the final semitone up to C give the second statement somewhere to go. This is an audition example. SEL should find other contours, landing notes and lengths of silence in the same scale.
+
+### ARP controls
+
+From another part, ARP opens **Lead Phrase**. Repeated presses cycle **Lead Phrase → Lead Mix → Pings → Ping Rhythm → Ping Tone**. On either Lead page, white key 1 toggles Lead and ALGORITHM selects its patch. The display shows the enabled state and sound name. Pings keeps its existing controls, including Answer Off and its own ALGORITHM patch. Page selection preserves transport, locks and both enable settings.
+
+| Page | K1 | K2 | K3 | K4 |
+| --- | --- | --- | --- | --- |
+| Lead Phrase | Range, the available pitch span (1–3 octaves, including the upper tonic) | Leap, from mostly neighboring degrees to wider jumps | Length, from short attacks to sustained notes | Rest, the amount of space between statements |
+| Lead Mix | Level | Brightness | Register, shifting the whole line by an octave | Echo send |
+
+**SEL** on either Lead page generates a whole phrase. **EDIT + SEL** keeps bars 1–2 and generates a new ending for bars 3–4. Handle the modified press first. Repeated ending edits use the same opening, including the remaining duration of a note held across the midpoint. With the same harmony and controls, its pitches, onsets, lengths, velocities and rests must match exactly. Show the four-bar contour on one pitch axis, draw held notes to length, and mark the two bars being replaced separately from the playhead. The browser exposes the same controls as **New phrase** and **New ending**.
+
+### How the band follows Lead
+
+Plan the phrase before scheduling accompaniment. First choose a landing note, its octave and its beat in the second half. Give the opening a short motif with explicit pitches, onsets, durations and rests. For the ending, recall some of that motif and change its direction, rhythm or destination. Carry octave information across scale degrees so B4 can resolve upward to C5. Favor a scale tone shared with the sounding chord at the landing. With a borrowed chord that shares no tones with the scale, land on the tonic. A root-only Custom scale can still make a phrase through rhythm, rests and octave motion.
+
+Lead owns its attacks and sustains even when a bass note or drum fill coincides. Generated Chord skips a stab that would double the opening or landing attack. Generated Pings uses its usual Answer and subdivision rules inside Lead rests, fitting the reply's duration before the next Lead attack. Drums and Bass keep the groove. With Lead off, use the existing accompaniment rules. Recorded and locked parts play their captured events, including overlaps.
+
+Preview phrase edits immediately while stopped. During live playback, latch the latest phrase, Range, Leap, Length, Rest and harmony together at the next four-bar boundary. A key or scale change remaps the motif while preserving its timing. Vary at zero repeats the phrase. Higher Vary may vary its ending while preserving the opening until the player requests a whole phrase. Global Scale SEL regenerates the unlocked pitched parts together. Lead on/off, patch and mix apply at the next live bar. While auditioning a take or Set, label edits **Next live**.
+
+### Takes, files and verification
+
+Keep the existing Keys lock for Chord and Pings. Assign Groove white key 7 to a separate Lead lock from the selected take (key 6 already selects Live). A locked Lead supplies the actual notes and rests that unlocked accompaniment follows. Locking Lead from a take without Lead recalls silence.
+
+Capture Lead after timing and gate decisions, with its own voice identity and per-bar sound snapshot. Include notes sustained across a capture boundary. Take and Set playback replay those events directly. A v4 set stores the editable opening and ending, or versioned deterministic seeds that reproduce both, plus Lead controls and captured sounds. Read v1–v3 with Lead off. Export Lead as a separate named MIDI track on channel 4, alongside the existing Drums, Bass and Keys tracks.
+
+1. Listen to the same C Ryukyu groove with Pings alone, Lead alone, then both. Check that the opening is recognizable when the ending changes, the upper tonic is reachable, and replies leave the held landing audible.
+2. Regenerate the ending twice during bar 3. Compare both opening bars tick for tick, including a sustain into bar 3. Verify the current pass finishes as heard and the latest ending plays in bars 3–4 of the next pass. Repeat with a transposed root and a one-note Custom scale.
+3. Capture A, lock its Lead, regenerate the accompaniment and capture B. Compare Lead events and sounds across A, B, save/reopen and MIDI export. Replay v1–v3 fixtures and compare their original audio.
+4. Exercise the densest arrangement, capture and USB read on the FM-1. Check the 512-event take budget and 9,000-byte transfer buffer with two full takes. Measure GLO peak load, underruns and display refresh with a sustained Lead and busy drums. Size the editable phrase representation against the measured remaining space.
