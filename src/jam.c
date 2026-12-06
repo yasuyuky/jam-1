@@ -5,13 +5,13 @@ uint32_t jam_bar;
 uint16_t jam_tick;
 uint8_t jam_playing, jam_dirty, jam_locks, jam_tempo;
 int jam_mode, jam_pending, jam_source;
-enum { NO_QUEUE = -2, HISTORY = 9, CARRIES = 12 };
+enum { NO_QUEUE = -2, HISTORY = 9, CARRIES = 13 };
 enum { RIFF_REPEAT, RIFF_REST, RIFF_OCTAVE, RIFF_APPROACH };
 typedef struct {
     JamBar state;
     JamEvent notes[MAX_EVENTS], carry[CARRIES];
     uint16_t count;
-    uint8_t ncarry, overflow, pinned, cut;
+    uint8_t ncarry, overflow, pinned, cut, lead_cut;
 } HistoryBar;
 
 static HistoryBar history[HISTORY] JAM_POOL;
@@ -280,7 +280,7 @@ int jam_queue(int mode) {
 }
 
 int jam_lock(int part) {
-    if ((unsigned)part >= 3 || !jam_take(jam_pending >= 0 ? jam_pending : jam_source))
+    if (((unsigned)part >= 3 && part != LEAD) || !jam_take(jam_pending >= 0 ? jam_pending : jam_source))
         return JAM_EMPTY;
     jam_locks ^= 1u << part;
     return JAM_OK;
@@ -319,7 +319,7 @@ static void remember(HistoryBar *bar, JamEvent event) {
         bar->notes[bar->count++] = event;
 }
 
-static unsigned lock_mask(void) { return jam_mode == JAM_LIVE ? jam_locks : 7u; }
+static unsigned lock_mask(void) { return jam_mode == JAM_LIVE ? (jam_locks & 7u) | (lead_locked << LEAD) : 7u | (1u << LEAD); }
 
 /* Compute reply windows once per bar. Recorded onsets can fall between grid steps. */
 static void plan_lead_space(const JamTake *take) {
@@ -356,13 +356,20 @@ static void bar_start(int cut) {
     }
     HistoryBar *newbar = &history[free_id];
     newbar->count = newbar->overflow = newbar->ncarry = 0;
+    int lock = !!(jam_locks & (1u << LEAD));
     newbar->cut = cut;
+    newbar->lead_cut = filled && jam_mode == JAM_LIVE && (lock != lead_locked ||
+        (!lock && live_parts[LEAD_ON] != jam_set.parts[LEAD_ON]));
+    if (newbar->lead_cut) {
+        lead_until = 0;
+        jam_release_lead();
+    }
     if (filled) {
         HistoryBar *last = &history[recent[0]];
         for (unsigned i = 0; i < last->ncarry + last->count; ++i) {
             JamEvent e = i < last->ncarry ? last->carry[i] : last->notes[i - last->ncarry];
-            if ((e.part == BASS || e.part == KEYS) && e.tick + e.length > BAR) {
-                if (cut)
+            if ((e.part == BASS || e.part == KEYS || e.part == LEAD) && e.tick + e.length > BAR) {
+                if (cut || (e.part == LEAD && newbar->lead_cut))
                     continue;
                 e.length -= BAR - e.tick;
                 e.tick = 0;
@@ -379,6 +386,7 @@ static void bar_start(int cut) {
     if (filled < 5)
         ++filled;
 
+    lead_locked = lock;
     const JamTake *take = playing_take = jam_take(jam_source);
     if (!phrase_bar && jam_mode == JAM_LIVE) {
         live_harmony = jam_set.harmony;
@@ -437,6 +445,7 @@ static void bar_start(int cut) {
         if (jam_mode != JAM_LIVE) {
             current = *saved;
         } else {
+            if (lead_locked) current.lead = saved->lead;
             if (jam_locks & (1u << DRUMS)) {
                 current.legacy_drums = saved->legacy_drums;
                 for (int l=0; l<LANES; ++l) current.kit[l] = saved->kit[l];
@@ -458,8 +467,10 @@ static void bar_start(int cut) {
                 }
             }
         }
-        current.chord = saved->chord;
-        current.riff_bar = saved->riff_bar;
+        if (lock_mask() & 7u) {
+            current.chord = saved->chord;
+            current.riff_bar = saved->riff_bar;
+        }
         for (int p = 0; p < 3; ++p)
             if (lock_mask() & (1u << p)) {
                 current.patch[p] = saved->patch[p];
@@ -523,6 +534,18 @@ static void bar_start(int cut) {
     if (jam_mode == JAM_LIVE) plan_lead_space(take);
     newbar->state = current;
     jam_sound_bar(&current);
+    if (newbar->lead_cut && !cut) {
+        const JamEvent *notes = lock && take ? take->events : lead_phrase.notes;
+        int count = lock ? (take ? take->count : 0) : live_parts[LEAD_ON] ? lead_phrase.count : 0;
+        int pos = phrase_bar*BAR;
+        for (int n=0; n<count && notes[n].tick<pos; ++n) {
+            JamEvent e = notes[n];
+            if (e.part != LEAD || e.tick+e.length <= pos) continue;
+            e.length -= pos-e.tick;
+            if (!lock) e.note += 12*(live_parts[LEAD_REGISTER]-1);
+            sound_event(e);
+        }
+    }
 }
 
 static void sound_event(JamEvent e) {
@@ -735,17 +758,20 @@ int jam_capture(int slot, uint32_t *at_bar) {
         HistoryBar *bar = &history[bars[i]];
         take->bars[i] = bar->state;
         ok &= !bar->overflow;
-        int end = PHRASE;
-        for (int j = i + 1; j < 4; ++j)
+        int end = PHRASE, lead_end = PHRASE;
+        for (int j = i + 1; j < 4; ++j) {
+            if (history[bars[j]].lead_cut && lead_end == PHRASE) lead_end = j*BAR;
             if (history[bars[j]].cut) {
                 end = j * BAR;
                 break;
             }
+        }
+        if (lead_end > end) lead_end = end;
         if (!i)
             for (unsigned n = 0; n < bar->ncarry; ++n)
-                ok &= append(take, bar->carry[n], 0, end);
+                ok &= append(take, bar->carry[n], 0, bar->carry[n].part == LEAD ? lead_end : end);
         for (unsigned n = 0; n < bar->count; ++n)
-            ok &= append(take, bar->notes[n], i * BAR, end);
+            ok &= append(take, bar->notes[n], i * BAR, bar->notes[n].part == LEAD ? lead_end : end);
     }
     flags = jam_guard();
     for (int i = 0; i < 4; ++i)
