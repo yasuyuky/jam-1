@@ -53,11 +53,11 @@ Entering a part opens its first page. Read the four knob faces left to right for
 
 HOME changes the editor and preserves the transport and its selected source. The Groove knobs control Pulse, Energy, Vary and Echo. A capture marked with an asterisk is in RAM. Each take holds up to 512 events at 96 ticks per quarter note. The order holds up to 32 entries.
 
-On either Lead page, white key 1 switches the melody on or off. Start with C Ryukyu and a held C chord to hear the opening climb E–F–G and the return through B to the upper C. Set Pings Answer to More to hear replies in the rests. Phrase adjusts Range, Leap, Length and Rest. Mix adjusts Level, Brightness, Register and Echo.
+On either Lead page, white key 1 switches the melody on or off. Select C Ryukyu with the initial progression. The first riff climbs E–F–G, comes back on the same accents, then rises through B to high C over the G bass. In D Dorian, listen for B natural on the way back to D. Set Pings Answer to More to hear replies in the rests. Phrase adjusts Range, Leap, Length and Rest. Mix adjusts Level, Brightness, Register and Echo.
 
 Press SEL for a new four-bar melody or EDIT + SEL for a new ending. The browser offers **New phrase** and **New ending**. The underline marks the edited bars and the vertical cursor follows playback. Phrase edits take effect at the next four-bar boundary. Mix and enable changes take effect at the next live bar. Set Vary to zero to repeat a phrase. The Lead lock plays its take, including its rests. The Lead on/off switch controls the live generator when the lock is released.
 
-Lead edits use version 4, which stores the phrase seeds, controls and captured Lead sounds. Older sets open with Lead off. MIDI exports from v4 include a Lead track on channel 4.
+New Lead phrases use version 5. They repeat a short rhythmic figure, touch a note of the sounding chord on the return, and resolve in the global scale. Version 4 sets recall their original phrase and ending generator until you choose **New phrase** or regenerate the pitched parts from Global Scale. Versions 1–3 open with Lead off. MIDI exports from v4 and v5 include a Lead track on channel 4.
 
 Sets using the additional scales or custom notes are saved as version 3. The editor continues to open v1 and v2 files. Version 2 sets save the generation seeds, progression, controls, drum pins and resolved sounds for captured bars. Version 1 sets open with their original timing and shared keyboard sound. MIDI export uses the captured notes and sends independent chord and ping programs on separate channels of the Keys track.
 
