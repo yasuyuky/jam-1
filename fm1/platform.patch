@@ -130,7 +130,7 @@
              usb_detach();
              fm1_delay_ms(30);
              fm1_reboot();
-@@ -298,9 +278,8 @@
+@@ -298,9 +278,9 @@
      fm1_adc_init();
      panel_init();
      led_pos_init();
@@ -138,7 +138,8 @@
 -    project_load();                                 /* defaults when nothing (or another format) is saved */
 -    project_apply();
 +    jam_init();
-+    load_saved();
++    if (!load_saved())
++        jam_mix_seed(plat_ms());
      audio_init();
      usb_start();
  #if EN_TRS

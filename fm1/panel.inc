@@ -39,7 +39,7 @@ int jam_persist(const uint8_t *p, unsigned n) {
     return 1;
 }
 
-static void load_saved(void) {
+static int load_saved(void) {
     uint32_t size;
     plat_fs_scan();
     for (unsigned nth = 0;; ++nth) {
@@ -48,9 +48,10 @@ static void load_saved(void) {
             break;
         if (size <= MAX_FILE && !plat_fs_read(f, 0, file_buffer, size) &&
             jam_decode(file_buffer, size, &jam_set))
-            return;
+            return 1;
     }
     jam_init();
+    return 0;
 }
 
 static void ui_say(const char *a, const char *b) {
@@ -104,8 +105,6 @@ static void ui_input_only(void) {
     uint32_t buttons = held & ~last_buttons, down = keys & ~last_keys;
     last_buttons = held;
     last_keys = keys;
-    if (!jam_playing && (buttons & ((1u << B_PLAY) | (1u << B_HOME))))
-        jam_mix_seed(plat_ms());
     if (buttons & (1u << B_PLAY)) {
         uint32_t f = jam_guard();
         if (jam_playing)
