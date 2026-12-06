@@ -1,3 +1,5 @@
+import {performanceView} from "./harmony.mjs";
+
 class JamProcessor extends AudioWorkletProcessor {
   constructor({processorOptions}) {
     super();
@@ -14,7 +16,14 @@ class JamProcessor extends AudioWorkletProcessor {
         result=c.action(1,arg);
         capture={slot,bar:c.status(1)};
       }
+      if(cmd==="global") c.jam_global_edit(arg[0],arg[1],value);
+      if(cmd==="scaleNote") c.jam_toggle_scale_note(arg);
+      if(cmd==="leadGenerate") c.jam_lead_generate(arg);
+      if(cmd==="leadToggle") c.jam_lead_toggle();
+      if(cmd==="generate") c.jam_generate(arg);
       if(cmd==="knob") c.jam_knob(arg,value);
+      if(cmd==="drumStep") c.jam_drum_step(arg[0],arg[1],Number(value));
+      if(cmd==="drumGenerate") c.jam_drum_generate(arg);
       if(cmd==="partKnob") c.jam_part_knob(arg,value);
       if(cmd==="save") {
         const n=c.snapshot();
@@ -45,8 +54,17 @@ class JamProcessor extends AudioWorkletProcessor {
     const c=this.core;
     const state=Array.from({length:16+c.status(9)},(_,i)=>c.status(i));
     const name=new Uint8Array(c.memory.buffer,c.set_name(),25);
-    const parts=Array.from({length:10},(_,i)=>c.jam_part_value(i));
-    this.port.postMessage({state,parts,name:String.fromCharCode(...name.slice(0,name.indexOf(0)))});
+    const parts=[];
+    for(let i=0;c.jam_part_value(i)>=0;i++) parts.push(c.jam_part_value(i));
+    const visual=performanceView(c);
+    const harmony={
+      mask:c.jam_edit_mask(),
+      slots:Array.from({length:4},(_,slot)=>Array.from({length:8},(_,i)=>c.jam_global_value(i,slot))),
+      chords:Array.from({length:4},(_,i)=>c.jam_chord_info(i)),
+      played:Array.from({length:4},(_,i)=>c.jam_played_chord(i)),
+      pending:c.jam_harmony_pending(),sounding:c.jam_chord_info(-1),key:c.jam_sounding_key(),playhead:c.jam_phrase_slot()
+    };
+    this.port.postMessage({state,parts,harmony,visual,name:String.fromCharCode(...name.slice(0,name.indexOf(0)))});
   }
   process(_,outputs) {
     const c=this.core,[left,right]=outputs[0];

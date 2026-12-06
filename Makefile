@@ -3,7 +3,7 @@ PYTHON ?= python3
 WASM_CC ?= clang
 CORE = src/parts.c src/lead.c src/harmony.c src/jam.c src/audio.c src/file.c
 CFLAGS = -std=c11 -O2 -Wall -Wextra -ffp-contract=off
-WASM_EXPORTS = jam_init jam_mix_seed jam_knob jam_part_value jam_part_knob action status file_ptr audio_ptr snapshot restore render set_name rename_set saved
+WASM_EXPORTS = jam_init jam_mix_seed jam_knob jam_global_value jam_global_edit jam_edit_mask jam_toggle_scale_note jam_generate jam_chord_info jam_sounding_key jam_harmony_pending jam_phrase_slot jam_played_chord jam_part_value jam_kit_custom jam_part_knob jam_page_control jam_control_name jam_control_choice jam_control_min jam_part_max jam_drum_generate jam_drum_step jam_drum_mask jam_pitch_step jam_lead_generate jam_lead_view jam_lead_enabled jam_lead_toggle action status file_ptr audio_ptr snapshot restore render set_name rename_set saved
 
 .PHONY: web serve firmware host test demo
 web: build/web/jam.wasm

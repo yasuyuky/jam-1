@@ -1,4 +1,5 @@
 import {midiFile} from "./midi.mjs";
+import {harmonyEditor,performanceView} from "./harmony.mjs";
 import {connect} from "./usb.mjs";
 
 const el=id=>document.getElementById(id);
@@ -6,15 +7,17 @@ const moduleReady=WebAssembly.compileStreaming(fetch("jam.wasm"));
 let ctx,node,starting,port,io=false,seq=0,state=[0,0,0,-1,-2,-1,0,0,0,0,104,2,32,72,64,28];
 const pending=new Map();
 const errors=["OK","Four complete bars are needed.","Both take slots are full.","Too many events in this take.","Choose a recorded take first.","Stop playback first.","Invalid or unsupported set."];
-const partControls=[
-  ["Sound",0,["Auto","Clav","EP","Organ","Synth"]], ["Tone",78],
-  ["Answer",1,["Off","Auto","More","Most"]], ["Echo",28], ["Level",88], ["Accent",82],
-  ["Level",104], ["Tone",55], ["Level",100], ["Hats",0,["Auto","Closed","Open"]]
-];
-// Indices follow the part-control enum in jam.h.
-const layouts={chord:[0,1,4,3],pings:[2,5],bass:[6,7],drums:[8,9]};
-let partValues=partControls.map(([,value])=>value);
-function addControl(page,cmd,i,label,value,choices) {
+const partPages={
+  chord:["Chord","Voicing","Chord tone"],pings:["Lead Phrase","Lead Mix","Pings","Ping Rhythm","Ping Tone"],
+  bass:["Bass","Riff","Bass tone"],drums:["Kit","Kick","Snare","Open hat","Closed hat","Clap"]
+};
+const pageStarts={chord:0,pings:3,bass:8,drums:11};
+let schema,partValues=[],visual,endingEdit=false;
+function cstring(c,p) {
+  const bytes=new Uint8Array(c.memory.buffer,p);
+  return new TextDecoder().decode(bytes.subarray(0,bytes.indexOf(0)));
+}
+function addControl(page,cmd,i,label,value,choices,min=0,max=127) {
   const row=document.createElement("label");
   const title=document.createElement("span");
   title.textContent=label;
@@ -23,11 +26,11 @@ function addControl(page,cmd,i,label,value,choices) {
   input.setAttribute("aria-labelledby",title.id);
   const output=document.createElement("output");
   if(choices) {
-    choices.forEach((name,index)=>input.add(new Option(name,index)));
+    choices.forEach((name,index)=>input.add(new Option(name,index+min)));
   } else {
     input.type="range";
-    input.min=page==="pings" && label==="Accent"?1:0;
-    input.max=127;
+    input.min=min;
+    input.max=max;
     output.value=value;
   }
   input.value=value;
@@ -38,67 +41,192 @@ function addControl(page,cmd,i,label,value,choices) {
   };
   row.append(title,input,output);
   row.dataset.control=i;
+  row.style.setProperty("--angle",((value-min)/(max-min)*270)+"deg");
   el(page+"Controls").append(row);
 }
 ["Pulse","Energy","Vary","Echo"].forEach((name,i)=>addControl("jam","knob",i,name,state[12+i]));
-for(const [page,indices] of Object.entries(layouts)) {
-  const group=document.createElement("div");
-  group.id=page+"Controls";
-  el("knobs").append(group);
-  for(const i of indices) {
-    const [label,value,choices]=partControls[i];
-    addControl(page,"partKnob",i,label,value,choices);
+function editorIndex() {
+  return pageStarts[el("page").value]+Number(el("subpage").value);
+}
+function buildPartPage() {
+  el("partControls").replaceChildren();
+  if(!schema || !partPages[el("page").value]) return;
+  const c=schema, page=editorIndex();
+  for(let knob=-1;knob<4;knob++) {
+    const i=c.jam_page_control(page,knob);
+    if(i<0) continue;
+    const name=cstring(c,c.jam_control_name(i));
+    const min=c.jam_control_min(i),max=c.jam_part_max(i);
+    let choices;
+    if(cstring(c,c.jam_control_choice(i,min)))
+      choices=Array.from({length:max-min+1},(_,v)=>cstring(c,c.jam_control_choice(i,v+min)));
+    addControl("part","partKnob",i,name,partValues[i]??c.jam_part_value(i),choices,min,max);
   }
 }
+moduleReady.then(module=>{
+  schema=new WebAssembly.Instance(module).exports;
+  schema.jam_init();
+  buildPartPage();
+  const slots=Array.from({length:4},(_,slot)=>Array.from({length:8},(_,i)=>schema.jam_global_value(i,slot)));
+  const chords=Array.from({length:4},(_,i)=>schema.jam_chord_info(i));
+  if(!node) {
+    harmony.update({slots,chords,mask:schema.jam_edit_mask(),played:chords,sounding:chords[0],key:schema.jam_sounding_key(),playhead:-1});
+    visual=performanceView(schema);
+    drawPerformance();
+  }
+}).catch(error=>{el("feedback").textContent=error.message;});
+const harmony=harmonyEditor(
+  (control,slot,value)=>run(()=>request("global",[control,slot],value)),
+  progression=>run(()=>request("generate",Number(progression))),
+  pitch=>run(()=>request("scaleNote",pitch))
+);
 function showControlPage() {
-  for(const group of el("knobs").children)
-    group.hidden=group.id!==el("page").value+"Controls";
+  harmony.page();
+  const page=el("page").value, names=partPages[page];
+  el("jamControls").hidden=page!=="jam";
+  el("partControls").hidden=!names;
+  el("subpageField").hidden=!names;
+  el("subpage").replaceChildren();
+  if(names) names.forEach((name,i)=>el("subpage").add(new Option(name,i)));
+  changeSubpage();
+}
+function changeSubpage() {
+  buildPartPage();
+  const page=el("page").value;
+  el("drumEditor").hidden=page!=="drums";
+  const lead=page==="pings" && Number(el("subpage").value)<2;
+  el("leadEditor").hidden=!lead;
+  el("pitchStrip").hidden=page!=="bass" && (page!=="pings" || lead);
+  el("chordOverview").hidden=page!=="chord" && page!=="jam";
+  el("releasePin").hidden=Number(el("subpage").value)===0;
+  for(const [lane,row] of Array.from(el("drumGrid").children).entries())
+    row.firstChild.setAttribute("aria-pressed",String(page==="drums" && lane+1===Number(el("subpage").value)));
+  drawPerformance();
+}
+const lanes=["Kick","Snare","Open hat","Closed hat","Clap"];
+const drumCells=[];
+lanes.forEach((name,lane)=>{
+  const row=document.createElement("div");
+  row.className="drum-row";
+  const title=document.createElement("button");
+  title.textContent=name;
+  title.onclick=()=>{el("subpage").value=lane+1;changeSubpage();};
+  row.append(title);
+  drumCells[lane]=[];
+  for(let step=0;step<16;step++) {
+    const cell=document.createElement("button");
+    cell.onclick=()=>{
+      if(Number(el("subpage").value)!==lane+1) {
+        el("subpage").value=lane+1;
+        changeSubpage();
+      }
+      run(()=>request("drumStep",[lane,step],el("releasePin").getAttribute("aria-pressed")==="true"));
+    };
+    cell.setAttribute("aria-label",name+" step "+(step+1));
+    drumCells[lane].push(cell);
+    row.append(cell);
+  }
+  el("drumGrid").append(row);
+});
+el("releasePin").onclick=()=>{
+  const b=el("releasePin");
+  b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));
+};
+el("rollDrums").onclick=()=>run(()=>request("drumGenerate",Number(el("subpage").value)-1));
+el("subpage").onchange=changeSubpage;
+el("leadOn").onclick=()=>run(()=>request("leadToggle"));
+for(const [id,ending] of [["newPhrase",false],["newEnding",true]])
+  el(id).onclick=()=>{endingEdit=ending;run(()=>request("leadGenerate",Number(ending)));};
+function drawPerformance() {
+  if(!visual) return;
+  const step=state[0]?Math.floor(state[2]/24):-1;
+  const page=el("page").value;
+  el("kitStatus").hidden=page!=="drums" || Number(el("subpage").value)!==0 || !visual.customKit;
+  el("partTiming").hidden=!partPages[page] || state[3]===-1;
+  if(el("page").value==="drums")
+    drumCells.forEach((row,l)=>row.forEach((cell,i)=>{
+      const [heard,preview,pins,hits]=visual.drums[l],bit=1<<i;
+      cell.textContent=pins&bit?(hits&bit?"●":"×"):preview&bit?"•":"";
+      cell.classList.toggle("sounding",Boolean(heard&bit));
+      cell.classList.toggle("cursor",i===step);
+      cell.setAttribute("aria-pressed",String(Boolean(preview&bit)));
+    }));
+  if(!el("leadEditor").hidden) {
+    const button=el("leadOn");
+    button.textContent=visual.leadOn?"Lead on":"Lead off";
+    button.setAttribute("aria-pressed",String(visual.leadOn));
+    const canvas=el("leadContour"),g=canvas.getContext("2d"),w=canvas.width/64;
+    g.clearRect(0,0,canvas.width,canvas.height);
+    visual.lead.forEach((note,i)=>{
+      if(i%16===0) {g.fillStyle="#b8afa5";g.fillRect(i*w,0,1,66);}
+      if(note) {g.fillStyle="#201d1a";g.fillRect(i*w,62-(note-48)*0.78,w,4);}
+    });
+    g.fillStyle="#9e302e";
+    g.fillRect(endingEdit?200:0,70,endingEdit?200:400,3);
+    if(step>=0) {g.fillStyle="#288080";g.fillRect((visual.slot*16+step)*w,0,2,67);}
+  }
+  if(!el("pitchStrip").hidden) {
+    const row={bass:0,chord:1,pings:2}[el("page").value];
+    const canvas=el("pitchStrip"),g=canvas.getContext("2d");
+    g.clearRect(0,0,canvas.width,canvas.height);
+    const notes=visual.pitches[row];
+    notes.forEach((n,i)=>{
+      g.fillStyle=i===step?"#9e302e":"#dcd5cc";
+      g.fillRect(i*25,0,i===step?3:1,60);
+      if(n) {g.fillStyle="#201d1a";g.fillRect(i*25,56-(n%24)*2,22,4);}
+    });
+  }
 }
 el("page").onchange=showControlPage;
 window.addEventListener("pageshow",showControlPage);
 showControlPage();
-for(const [i,label] of ["Drums","Bass","Keys"].entries()) {
+for(const [i,label] of ["Drums","Bass","Keys","Lead"].entries()) {
   const row=document.createElement("label");
   row.innerHTML='<input type="checkbox" disabled> ';
   row.append(label);
-  row.firstChild.onchange=()=>run(()=>action(3,i));
+  row.firstChild.onchange=()=>run(()=>action(3,i===3?4:i));
   el("locks").append(row);
 }
 function update(s,name,parts=partValues) {
   partValues=parts;
   state=s;
   const [playing,bar,tick,mode,queued,source,locked,used,dirty,count,bpm,root]=s;
+  const sources={"-1":"Live",0:"Take A",1:"Take B",2:"Set"};
+  el("sourceMode").value=sources[mode]+(queued===-2?"":" → "+sources[queued]);
   el("bar").value=String(bar).padStart(3,"0");
   el("beat").value=playing?(1+Math.floor(tick/96))+" / 4":"– / 4";
   el("play").textContent=playing?"Stop":"Play";
-  el("tempo").textContent=bpm+" BPM · "+["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"][root]+" Dorian";
   if(document.activeElement!==el("name")) el("name").value=name;
   el("order").textContent=s.slice(16).map(x=>x?"B":"A").join(" ")||"—";
   ["a","b"].forEach((id,i)=>{
     const b=el(id),slot=String.fromCharCode(65+i);
     b.textContent=(queued===i?"Next · ":"Take ")+slot+((dirty>>i)&1?" *":"");
     b.disabled=!(used&(1<<i));
-    b.setAttribute("aria-pressed",String(playing && mode===i));
+    b.setAttribute("aria-pressed",String(mode===i));
     el("add"+slot).disabled=playing || b.disabled;
   });
-  el("locks").querySelectorAll("input").forEach((c,i)=>{c.disabled=source<0;c.checked=Boolean(locked&(1<<i));});
+  el("locks").querySelectorAll("input").forEach((c,i)=>{c.disabled=source<0;c.checked=Boolean(locked&(1<<(i===3?4:i)));});
   for(const group of el("knobs").children) {
     const values=group.id==="jamControls"?s.slice(12,16):parts;
     for(const row of group.children) {
       const input=row.children[1];
       if(document.activeElement!==input) input.value=values[row.dataset.control];
       if(input.type==="range") row.lastChild.value=input.value;
+      const min=Number(input.options?input.options[0].value:input.min);
+      const max=Number(input.options?input.options[input.options.length-1].value:input.max);
+      row.style.setProperty("--angle",((Number(input.value)-min)/(max-min)*270)+"deg");
     }
   }
-  el("live").disabled=source<0;
+  el("live").disabled=mode===-1 && queued===-2;
+  el("live").setAttribute("aria-pressed",String(mode===-1));
   el("live").textContent=queued===-1?"Jam on next bar":"Return to jam";
   el("undo").disabled=playing || !count;
   el("orderPlay").disabled=playing || !count;
-  el("save").disabled=!used;
+  el("save").disabled=!used && !dirty;
   el("midi").disabled=!count;
   el("replace").hidden=used!==3;
   el("read").disabled=!port || io || playing;
-  el("send").disabled=!port || io || !used;
+  el("send").disabled=!port || io || (!used && !dirty);
   el("open").disabled=!!playing;
 }
 async function engine() {
@@ -110,7 +238,12 @@ async function engine() {
     const seed=crypto.getRandomValues(new Uint32Array(1))[0];
     node=new AudioWorkletNode(ctx,"jam-1",{outputChannelCount:[2],processorOptions:{module,seed}});
     node.port.onmessage=({data})=>{
-      if(data.state) update(data.state,data.name,data.parts);
+      if(data.state) {
+        update(data.state,data.name,data.parts);
+        harmony.update(data.harmony);
+        visual=data.visual;
+        drawPerformance();
+      }
       else { const p=pending.get(data.id); pending.delete(data.id); if(p) p(data); }
     };
     node.connect(ctx.destination);
