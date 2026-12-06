@@ -4,7 +4,28 @@
 
 enum { JAM_STORE = 0x4a31 };
 static uint8_t file_buffer[MAX_FILE] JAM_POOL;
-static int set_page, show_load;
+enum { PAGE_JAM, PAGE_CHORD, PAGE_PINGS, PAGE_BASS, PAGE_DRUMS, PAGE_SET };
+static int page, show_load;
+static const struct {
+    const char *title;
+    int button, count, knobs[4];
+} pages[] = {
+    [PAGE_JAM] = {"JAM", B_HOME, 4, {PULSE, ENERGY, VARY, ECHO}},
+    [PAGE_CHORD] = {"CHORD", B_ENV, 4, {KEY_SOUND, KEY_TONE, KEY_LEVEL, KEY_ECHO}},
+    [PAGE_PINGS] = {"PINGS", B_ARP, 2, {KEY_ANSWER, PING_VELOCITY}},
+    [PAGE_BASS] = {"BASS", B_LFO, 2, {BASS_LEVEL, BASS_TONE}},
+    [PAGE_DRUMS] = {"DRUMS", B_SEQ, 2, {DRUM_LEVEL, DRUM_HATS}},
+    [PAGE_SET] = {"SET", B_EDIT, 4, {PULSE, ENERGY, VARY, ECHO}}
+};
+static const char *const part_labels[PART_CONTROLS] = {
+    [KEY_SOUND] = "SOUND", [KEY_TONE] = "TONE", [KEY_ANSWER] = "ANSWER", [KEY_ECHO] = "ECHO",
+    [KEY_LEVEL] = "LEVEL", [PING_VELOCITY] = "ACCENT", [BASS_LEVEL] = "LEVEL",
+    [BASS_TONE] = "TONE", [DRUM_LEVEL] = "LEVEL", [DRUM_HATS] = "HATS"
+};
+static const char *const hats[] = {"AUTO", "CLOSED", "OPEN"};
+static int part_page(void) { return page >= PAGE_CHORD && page <= PAGE_DRUMS; }
+static const char *const sounds[] = {"AUTO", "CLAV", "EP", "ORGAN", "SYNTH"};
+static const char *const answers[] = {"OFF", "AUTO", "MORE", "MOST"};
 static uint32_t last_buttons, last_keys, message_ms;
 static char message[36];
 
@@ -90,21 +111,25 @@ static void ui_input_only(void) {
         if (jam_playing)
             jam_stop();
         else
-            jam_start(set_page ? JAM_SET : JAM_LIVE);
+            jam_start(page == PAGE_SET ? JAM_SET : JAM_LIVE);
         jam_unguard(f);
-        if (set_page && !jam_set.count)
+        if (page == PAGE_SET && !jam_set.count)
             ui_say("ORDER IS EMPTY", "");
     }
     if (buttons & (1u << B_GLO))
         show_load = !show_load;
-    if (buttons & (1u << B_SEQ)) {
+    if ((buttons & (1u << B_SEQ)) && (held & (1u << B_EDIT))) {
         if (jam_playing)
             show_result(JAM_BUSY);
         else
-            set_page = !set_page;
+            page = page == PAGE_SET ? PAGE_JAM : PAGE_SET;
+    } else {
+        for (int p = PAGE_CHORD; p <= PAGE_DRUMS; ++p)
+            if (buttons & (1u << pages[p].button))
+                page = page == p ? PAGE_JAM : p;
     }
     if (buttons & (1u << B_HOME)) {
-        set_page = 0;
+        page = PAGE_JAM;
         uint32_t f = jam_guard();
         jam_queue(JAM_LIVE);
         jam_unguard(f);
@@ -120,7 +145,7 @@ static void ui_input_only(void) {
             ui_say("SAVE FAILED", "");
     }
     if (buttons & (1u << B_REC)) {
-        if (set_page)
+        if (page == PAGE_SET)
             show_result(jam_order(-1));
         else
             capture_slot(-1);
@@ -128,11 +153,13 @@ static void ui_input_only(void) {
     const unsigned white[5] = {0, 2, 4, 6, 7};
     for (int i = 0; i < 5; ++i)
         if (down & (1u << white[i])) {
-            if (set_page) {
+            if (page == PAGE_SET) {
                 if (i < 2)
                     show_result(jam_order(i));
             } else if (i < 2 && (held & (1u << B_EDIT)))
                 capture_slot(i);
+            else if (i == 4 && (held & (1u << B_EDIT)))
+                page = page == PAGE_CHORD ? PAGE_JAM : PAGE_CHORD;
             else {
                 uint32_t f = jam_guard();
                 int rc = i < 2 ? jam_queue(i) : jam_lock(i - 2);
@@ -143,7 +170,12 @@ static void ui_input_only(void) {
         }
     for (int i = 0; i < 4; ++i) {
         int delta = plat_enc(EN_K1 + i);
-        if (delta)
+        if (!delta || i >= pages[page].count)
+            continue;
+        int k = pages[page].knobs[i];
+        if (part_page())
+            jam_part_knob(k, jam_part_value(k) + delta);
+        else
             jam_knob(i, jam_knobs[i] + delta);
     }
 }
@@ -151,7 +183,7 @@ static void ui_input_only(void) {
 static void ui_init(void) {
     last_buttons = plat_buttons();
     last_keys = plat_keys();
-    set_page = 0;
+    page = PAGE_JAM;
     message[0] = 0;
     lcd_fill(0, 0, 240, 240, C_BLACK);
 }
@@ -167,9 +199,9 @@ static void ui_frame(void) {
     char number[20], label[40], slots[8] = {'A', ' ', ' ', ' ', 'B', ' ', 0};
     slots[1] = jam_take(0) ? (jam_dirty & 1 ? '*' : '+') : '-';
     slots[5] = jam_take(1) ? (jam_dirty & 2 ? '*' : '+') : '-';
-    draw_text_box(0, 6, 240, &FONT_S, set_page ? "JAM-1   SET" : "JAM-1   JAM", C_HI, 1);
-    draw_text_box(0, 34, 240, &FONT_B, set_page ? jam_set.name : slots, C_WHITE, 1);
-    if (set_page) {
+    draw_text_box(0, 6, 240, &FONT_S, pages[page].title, C_HI, 1);
+    draw_text_box(0, 34, 240, &FONT_B, page == PAGE_SET ? jam_set.name : slots, C_WHITE, 1);
+    if (page == PAGE_SET) {
         for (int i = 0; i < jam_set.count; ++i)
             label[i] = 'A' + jam_set.order[i];
         label[jam_set.count] = 0;
@@ -189,9 +221,21 @@ static void ui_frame(void) {
                                          : "LOOP A";
     draw_text_box(0, 103, 240, &FONT_S, mode, C_HI, 1);
     for (int i = 0; i < 4; ++i) {
-        fmt_int(number, jam_knobs[i]);
-        draw_text_box(x[i], 139, 60, &FONT_S, knobs[i], C_GRAY, 1);
-        draw_text_box(x[i], 160, 60, &FONT_S, number, C_WHITE, 1);
+        int k = pages[page].knobs[i];
+        const char *caption = "", *display = "";
+        if (i < pages[page].count) {
+            int value = part_page() ? jam_part_value(k) : jam_knobs[k];
+            fmt_int(number, value);
+            caption = part_page() ? part_labels[k] : knobs[k];
+            display = number;
+            if (part_page()) {
+                if (k == KEY_SOUND) display = sounds[value];
+                if (k == KEY_ANSWER) display = answers[value];
+                if (k == DRUM_HATS) display = hats[value];
+            }
+        }
+        draw_text_box(x[i], 139, 60, &FONT_S, caption, C_GRAY, 1);
+        draw_text_box(x[i], 160, 60, &FONT_S, display, C_WHITE, 1);
     }
     if (show_load) {
         fmt_int(number, plat_cpu_peak());
@@ -206,8 +250,8 @@ static void ui_frame(void) {
     } else
         draw_text_box(0, 195, 240, &FONT_S,
                       message[0] && plat_ms() - message_ms < 2600 ? message
-                      : set_page                                  ? "REC: UNDO   SAVE: STORE"
-                                                                  : "REC: CAPTURE   SEQ: SET",
+                      : page == PAGE_SET                                  ? "REC: UNDO   SAVE: STORE"
+                                                                  : "REC: CAPTURE  EDIT+SEQ: SET",
                       C_HI, 1);
     unsigned leds = jam_source == 0 ? 1u : jam_source == 1 ? 4u : 0u;
     if (jam_pending >= 0 && (plat_ms() / 200u) % 2u)
@@ -216,7 +260,7 @@ static void ui_frame(void) {
     for (int p = 0; p < 3; ++p)
         if (jam_locks & (1u << p))
             leds |= 1u << lock_key[p];
-    plat_leds((jam_playing ? 1u << B_PLAY : 0) | (set_page ? 1u << B_SEQ : 0), leds);
+    plat_leds((jam_playing ? 1u << B_PLAY : 0) | (1u << pages[page].button), leds);
 }
 
 static int panel_wire(const uint8_t *p, uint32_t n) {

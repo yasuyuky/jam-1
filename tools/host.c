@@ -64,6 +64,14 @@ static void tap_button(int i) {
     held_btn = 0;
     ui_input_only();
 }
+static void edit_seq(void) {
+    held_btn = 1u << B_EDIT;
+    ui_input_only();
+    held_btn |= 1u << B_SEQ;
+    ui_input_only();
+    held_btn = 0;
+    ui_input_only();
+}
 static void tap_key(int key) {
     held_keys = 1u << key;
     ui_input_only();
@@ -153,7 +161,8 @@ static void make_set(void) {
             break;
     }
     tap_button(B_PLAY);
-    tap_button(B_SEQ);
+    edit_seq();
+    assert(page == PAGE_SET && !jam_playing);
     tap_key(0);
     tap_key(0);
     tap_key(2);
