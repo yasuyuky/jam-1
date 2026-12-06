@@ -48,8 +48,23 @@ typedef struct {
     uint8_t part, note, velocity, ping;
 } JamEvent;
 
+enum { MAJOR_SCALE, MINOR_SCALE, DORIAN_SCALE, MIXOLYDIAN_SCALE, LYDIAN_SCALE,
+       PHRYGIAN_SCALE, LOCRIAN_SCALE, MAJOR_PENTATONIC, MINOR_PENTATONIC, CUSTOM_SCALE, RYUKYU_SCALE, SCALE_COUNT };
+enum { GENERATED, WRITTEN, HOLD };
+enum { MAJOR_CHORD, MINOR_CHORD, DIM_CHORD, SUS4_CHORD, FIFTH_CHORD, ROOT_CHORD };
+enum { TRIAD, SEVENTH, MAJ7, NINTH, THIRTEENTH };
+enum { G_TEMPO, G_ROOT, G_SCALE, G_SWING, G_SLOT_TYPE, G_CHORD_ROOT, G_QUALITY, G_EXTENSION };
+typedef struct { uint8_t root, quality, extension; } JamChord;
+typedef struct { uint8_t type, degree; JamChord written; } JamSlot;
+typedef struct {
+    uint8_t scale, swing, melody, walk;
+    JamSlot slots[4];
+    uint16_t custom_mask; /* Intervals above the root, including unison. */
+} JamHarmony;
+
 typedef struct {
     uint8_t knobs[4], patch[3], level[3], tone[3], chord, riff_bar;
+    JamChord harmony;
     uint8_t ping_patch, ping_tone, ping_level, ping_echo, bass_bright;
     uint8_t attack[3], release[3], kit[LANES]; /* Bass, chord, ping envelopes. */
     uint8_t key_root, scale, legacy_drums;
@@ -67,6 +82,7 @@ typedef struct {
     uint8_t used[2], slot[2];
     uint32_t seed;
     uint8_t version, parts[PART_CONTROLS], groove[4];
+    JamHarmony harmony;
     JamTake takes[4]; /* Swap a completed capture into a slot in one operation. */
 } JamSet;
 
@@ -76,7 +92,23 @@ extern uint16_t jam_tick;
 extern uint8_t jam_playing, jam_dirty, jam_locks, jam_tempo;
 #define jam_knobs (jam_set.groove)
 extern int jam_mode, jam_pending, jam_source;
+extern const JamHarmony jam_default_harmony;
+unsigned jam_scale_mask(const JamHarmony *h);
+int jam_scale_size(unsigned mask);
+int jam_scale_note(unsigned mask, int degree);
+int jam_edit_mask(void);
+void jam_toggle_scale_note(int pitch);
 void jam_require_version(unsigned version);
+JamChord jam_resolve(const JamHarmony *h, int tonic, int slot);
+int jam_chord_interval(JamChord chord, int voice);
+int jam_global_value(int control, int slot);
+void jam_global_edit(int control, int slot, int value);
+void jam_generate(int progression);
+int jam_chord_info(int slot); /* 0..3 preview slots, -1 sounding chord */
+int jam_sounding_key(void);
+int jam_harmony_pending(void);
+int jam_phrase_slot(void);
+int jam_played_chord(int slot);
 void jam_init(void);
 void jam_mix_seed(uint32_t entropy);
 void jam_start(int mode);

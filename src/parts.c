@@ -95,6 +95,7 @@ const char *jam_control_choice(int k, int v) {
 
 void jam_editor_defaults(JamSet *set) {
     set->seed = 0x4a414d31u;
+    set->harmony = jam_default_harmony;
     for (int i = 0; i < PART_CONTROLS; ++i)
         set->parts[i] = control_at(i)->initial;
     set->groove[PULSE] = 32;
