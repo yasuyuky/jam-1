@@ -30,6 +30,110 @@ function snapshot(c) {
   return new Uint8Array(c.memory.buffer,c.file_ptr(),n).slice();
 }
 
+function checksum(file) {
+  const view=new DataView(file.buffer,file.byteOffset,file.byteLength);
+  view.setUint32(8,file.length,true);
+  let crc=0xffffffff;
+  for(const byte of file.subarray(0,-4)) {
+    crc^=byte;
+    for(let bit=0;bit<8;bit++) crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+  }
+  view.setUint32(file.length-4,~crc,true);
+  return file;
+}
+
+test("v1 keyboard take keeps its notes and patch when opened and upgraded",()=>{
+  const c=browserEngine();
+  const legacy=new Uint8Array(72+60+2+8+4);
+  legacy.set([74,65,77,49,1,1,104,2]);
+  legacy[37]=1;
+  for(let i=0;i<4;i++)
+    legacy.set([32,72,64,28,0,1,3,100,104,88,72,55,78,i>>1,i%2],72+15*i);
+  legacy.set([1,0,24,0,28,0,2,77,91,0],132);
+  checksum(legacy);
+  assert.equal(load(c,legacy),1);
+  assert.deepEqual(snapshot(c),legacy);
+  c.jam_drum_step(0,15,0);
+  const upgraded=snapshot(c);
+  assert.equal(upgraded[4],2);
+  assert(Buffer.from(midiFile(legacy)).includes(Buffer.from([145,77,91])));
+  assert.deepEqual(upgraded.slice(72,142),legacy.slice(72,142));
+  assert.equal(load(c,upgraded),1);
+  assert.equal(c.action(2,0),0);
+  assert.equal(c.jam_pitch_step(1,1),77);
+  assert.equal(c.jam_pitch_step(2,1),0);
+});
+
+test("invalid v2 editor settings with a valid checksum leave the open set intact",()=>{
+  const c=browserEngine();
+  c.jam_global_edit(1,0,7);
+  c.jam_drum_step(0,15,0);
+  const original=snapshot(c);
+  const corruptScale=original.slice();
+  corruptScale[76]=255;
+  const corruptPins=original.slice();
+  corruptPins[corruptPins.length-4-25+2]|=1;
+  for(const invalid of [corruptScale,corruptPins]) {
+    assert.equal(load(c,checksum(invalid)),0);
+    assert.deepEqual(snapshot(c),original);
+  }
+});
+
+test("custom scales transpose, survive a take and export the same MIDI after reopening",()=>{
+  const c=browserEngine();
+  assert.equal(load(c,reference),1);
+  assert.equal(snapshot(c)[4],2);
+  for(const [scale,count] of [7,7,7,7,7,7,7,5,5].entries()) {
+    c.jam_global_edit(2,0,scale);
+    assert.equal(c.jam_edit_mask().toString(2).replaceAll("0","").length,count);
+  }
+  c.jam_global_edit(2,0,9);
+  c.jam_toggle_scale_note(3); // Add Eb to D Dorian.
+  const mask=c.jam_edit_mask();
+  assert.equal(mask,0x6af);
+  c.jam_global_edit(2,0,7);
+  c.jam_global_edit(1,0,5);
+  c.jam_global_edit(2,0,9);
+  assert.equal(c.jam_edit_mask(),mask);
+  c.jam_generate(1);
+  c.action(0,0);
+  while(c.status(1)<5) c.render(256);
+  assert.equal(c.action(1,0),0);
+  c.action(0,0);
+  const file=snapshot(c);
+  assert.equal(file[4],3);
+  const reopened=browserEngine();
+  assert.equal(load(reopened,file),1);
+  assert.equal(reopened.jam_edit_mask(),mask);
+  assert.equal(reopened.jam_global_value(1,0),5);
+  assert.deepEqual(snapshot(reopened),file);
+  assert.deepEqual(midiFile(snapshot(reopened)),midiFile(file));
+  for(const [lo,hi] of [[0,0],[1,16]]) {
+    const bad=file.slice();
+    bad.set([lo,hi],70);
+    assert.equal(load(reopened,checksum(bad)),0);
+    assert.deepEqual(snapshot(reopened),file);
+  }
+});
+
+test("a Ryukyu take reopens with its preset and the separately edited custom scale",()=>{
+  const c=browserEngine();
+  c.jam_global_edit(2,0,9);
+  c.jam_toggle_scale_note(3);
+  const custom=c.jam_edit_mask();
+  c.jam_global_edit(2,0,10);
+  c.action(0,0);
+  while(c.status(1)<5) c.render(256);
+  assert.equal(c.action(1,0),0);
+  c.action(0,0);
+  const reopened=browserEngine();
+  assert.equal(load(reopened,snapshot(c)),1);
+  assert.equal(reopened.jam_global_value(2,0),10);
+  assert.equal(reopened.jam_edit_mask(),0x8b1);
+  reopened.jam_global_edit(2,0,9);
+  assert.equal(reopened.jam_edit_mask(),custom);
+});
+
 test("fresh seeds change the live take",()=>{
   function capture(seed) {
     const c=browserEngine();
@@ -57,6 +161,7 @@ test("browser captures a Keys edit over A's locked bass and reopens both sounds"
   assert.equal(c.action(2,-1),0);
   reachBar(7);
   c.jam_part_knob(0,4);
+  c.jam_part_knob(18,2);
   c.jam_part_knob(1,100);
   c.jam_part_knob(2,3);
   c.jam_part_knob(3,81);
@@ -65,7 +170,11 @@ test("browser captures a Keys edit over A's locked bass and reopens both sounds"
   reachBar(15);
   assert.equal(c.action(1,1),0);
   c.action(0,0);
+  c.action(4,1);
   const file=snapshot(c);
+  const midi=Buffer.from(midiFile(file));
+  assert(midi.includes(Buffer.from([193,81]))); // Synth chords
+  assert(midi.includes(Buffer.from([194,4])));  // EP replies
   const view=new DataView(file.buffer,file.byteOffset,file.byteLength);
   function take(offset) {
     const bass=[], replies=[], sounds=[];
@@ -89,7 +198,7 @@ test("browser captures a Keys edit over A's locked bass and reopens both sounds"
   assert(b.replies.length>a.replies.length);
   assert.equal(load(c,file),1);
   assert.deepEqual(snapshot(c),file);
-  assert.deepEqual([0,1,2].map(i=>c.jam_part_value(i)),[0,78,1]);
+  assert.deepEqual([0,1,2].map(i=>c.jam_part_value(i)),[4,100,3]);
 });
 
 test("browser opens the device file, renders audio, and rejects a broken import atomically",()=>{
@@ -140,18 +249,15 @@ test("Mac SysEx client reads and writes a real firmware session",async t=>{
   assert.deepEqual(await port.read(),reference);
 });
 
-test("MIDI expands the order into three instrument tracks on a 96 PPQ clock",()=>{
-  const bytes=Buffer.from(midiFile(reference));
-  assert.equal(bytes.toString("ascii",0,4),"MThd");
-  assert.equal(bytes.readUInt16BE(8),1);
-  assert.equal(bytes.readUInt16BE(10),4);
-  assert.equal(bytes.readUInt16BE(12),96);
+function parseMidi(file) {
+  const bytes=Buffer.from(file),tracks=[];
   let at=14;
-  const names=[],counts=[];
-  for(let i=0;i<4;i++) {
+  while(at<bytes.length) {
     assert.equal(bytes.toString("ascii",at,at+4),"MTrk");
     const end=at+8+bytes.readUInt32BE(at+4);
-    at+=8; let tick=0,notes=0;
+    const track={events:[]};
+    at+=8;
+    let tick=0;
     while(at<end) {
       let delay=0,byte;
       do {byte=bytes[at++];delay=delay*128+(byte&127);} while(byte&128);
@@ -159,18 +265,79 @@ test("MIDI expands the order into three instrument tracks on a 96 PPQ clock",()=
       const status=bytes[at++];
       if(status===255) {
         const type=bytes[at++],len=bytes[at++];
-        if(type===3) names.push(bytes.toString("ascii",at,at+len));
-        if(type===81) assert.equal(bytes.readUIntBE(at,3),Math.round(60000000/104));
+        if(type===3) track.name=bytes.toString("ascii",at,at+len);
+        if(type===81) track.tempo=bytes.readUIntBE(at,3);
         at+=len;
       } else {
-        if(status>>4===9) {assert.equal(status&15,[9,0,1][i-1]);notes++;}
-        at+=(status>>4)===12?1:2;
+        const size=(status>>4)===12?1:2;
+        track.events.push({tick,status,data:[...bytes.subarray(at,at+size)]});
+        at+=size;
       }
     }
-    assert.equal(tick,6144);
-    counts.push(notes);
+    track.end=tick;
+    tracks.push(track);
   }
   assert.equal(at,bytes.length);
-  assert.deepEqual(names,["JAM-1","Drums","Bass","Keys"]);
-  assert(counts.slice(1).every(n=>n>20));
+  return tracks;
+}
+
+test("MIDI expands the order into three instrument tracks on a 96 PPQ clock",()=>{
+  const bytes=Buffer.from(midiFile(reference));
+  assert.equal(bytes.toString("ascii",0,4),"MThd");
+  assert.equal(bytes.readUInt16BE(8),1);
+  assert.equal(bytes.readUInt16BE(10),4);
+  assert.equal(bytes.readUInt16BE(12),96);
+  const tracks=parseMidi(bytes);
+  assert.deepEqual(tracks.map(t=>t.name),["JAM-1","Drums","Bass","Keys"]);
+  assert.equal(tracks[0].tempo,Math.round(60000000/104));
+  assert(tracks.every(t=>t.end===6144));
+  for(const [i,track] of tracks.slice(1).entries()) {
+    const notes=track.events.filter(e=>(e.status>>4)===9);
+    assert(notes.length>20);
+    assert(notes.every(e=>(i===2?[1,2]:[[9],[0]][i]).includes(e.status&15)));
+  }
+});
+
+test("v4 recalls a locked Lead with its own sound, notes and MIDI channel",()=>{
+  const c=browserEngine();
+  const phrasePage=3, mixPage=4;
+  c.jam_lead_toggle();
+  c.jam_knob(2,0);
+  c.jam_part_knob(c.jam_page_control(mixPage,-1),3);
+  c.jam_part_knob(c.jam_page_control(mixPage,0),82);
+  c.jam_part_knob(c.jam_page_control(mixPage,3),51);
+  c.action(0,0);
+  while(c.status(1)<5) c.render(256);
+  assert.equal(c.action(1,0),0);
+  c.action(0,0);
+  assert.equal(c.action(2,0),0);
+  assert.equal(c.action(3,4),0);
+  assert.equal(c.action(2,-1),0);
+  c.jam_lead_toggle();
+  c.jam_generate(0);
+  c.jam_lead_generate(0);
+  c.jam_part_knob(c.jam_page_control(phrasePage,-1),1);
+  c.action(0,0);
+  while(c.status(1)<5) c.render(256);
+  assert.equal(c.action(1,1),0);
+  c.action(0,0);
+  c.action(4,0);
+  c.action(4,1);
+  const file=snapshot(c);
+  assert.equal(file[4],4);
+  const restored=browserEngine();
+  assert.equal(load(restored,file),1);
+  assert.deepEqual(snapshot(restored),file);
+  assert.equal(restored.jam_lead_enabled(),0);
+  const midi=midiFile(file);
+  assert.equal(midi[11],5);
+  const tracks=parseMidi(midi);
+  const notes=tracks[4].events.filter(e=>e.status===0x93 || e.status===0x83);
+  assert(notes.length>=16);
+  const first=notes.filter(e=>e.tick<1536);
+  assert.deepEqual(notes.filter(e=>e.tick>=1536).map(e=>({...e,tick:e.tick-1536})),first);
+  assert(Buffer.from(midi).includes(Buffer.from("Lead")));
+  assert(Buffer.from(midi).includes(Buffer.from([195,16])));
+  assert(Buffer.from(midi).includes(Buffer.from([179,7,82])));
+  assert(Buffer.from(midi).includes(Buffer.from([179,94,51])));
 });
