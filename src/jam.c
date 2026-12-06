@@ -76,10 +76,123 @@ int jam_played_chord(int slot) {
 static int resume_source;
 static uint8_t applied[4];
 static uint8_t live_parts[PART_CONTROLS];
+static uint16_t bar_drums[LANES];
+static uint8_t pitch_strip[3][16];
+static const int drum_notes[LANES] = {36,38,46,42,39};
+
 static unsigned step_hash(unsigned seed, unsigned step) {
     unsigned v = seed * 2654435761u + step * 2246822519u;
     v ^= v >> 16;
     return (v * 3266489917u) >> 24;
+}
+
+static uint16_t drum_pattern(int lane, int phrase, int pulse, int energy, unsigned riff, int arrangement) {
+    const uint8_t *lane_ctrl = &jam_set.parts[LANE_BASE + lane*L_PARAMS];
+    int density = jam_set.parts[KIT_DENSITY] + lane_ctrl[L_DENSITY] - 128;
+    int variation = (jam_set.parts[KIT_VAR] + lane_ctrl[L_VAR]) / 2;
+    int fill = phrase == 3 && arrangement == 3 && energy >= 48;
+    uint16_t mask = 0;
+    for (int i = 0; i < 16; ++i) {
+        int beat = i % 4, base;
+        if (lane == KICK)
+            base = i == 0 || (pulse >= 80 ? !beat : ((riff >> i) & 1) && (i == 7 || i == 10));
+        else if (lane == SNARE)
+            base = i == 4 || i == 12 || (fill && (i == 13 || i == 14));
+        else if (lane == CLAP)
+            base = fill && i == 15;
+        else {
+            int hat = (i%2 == 0 && (energy >= 28 || beat == 2)) || (energy > 94 && beat == 3);
+            int open = jam_set.parts[DRUM_HATS] == HATS_OPEN ||
+                       (jam_set.parts[DRUM_HATS] == HATS_AUTO && energy > 80 && beat == 2);
+            base = hat && ((lane == OPEN_HAT) == open);
+        }
+        unsigned seed = jam_set.lane_seed[lane];
+        int chance = base ? 256 : 0;
+        if (seed || variation > 32)
+            chance += base ? -(24 + variation/2) : 16 + variation/2;
+        chance += density * 2;
+        if ((int)step_hash(seed + (lane+1)*17u + (variation ? arrangement*3u : 0u),i) < chance)
+            mask |= 1u << i;
+    }
+    return (mask & ~jam_set.pins[lane]) | jam_set.hits[lane];
+}
+
+static uint16_t preview_lane(int lane) {
+    int live = jam_playing && jam_mode == JAM_LIVE;
+    return drum_pattern(lane, live ? phrase_bar : 0, jam_knobs[PULSE], jam_knobs[ENERGY],
+                        live ? bass_steps : 0x1489u, live ? style : 0);
+}
+
+int jam_drum_mask(int lane, int view) {
+    if ((unsigned)lane >= LANES) return 0;
+    if (view == 2) return jam_set.pins[lane];
+    if (view == 3) return jam_set.hits[lane];
+    if (view == 0 && jam_playing) return bar_drums[lane];
+    if (!view && display_take()) {
+        const JamTake *take = display_take();
+        unsigned mask = 0;
+        for (int n = 0; n < take->count && take->events[n].tick < BAR; ++n) {
+            JamEvent e = take->events[n];
+            if (e.part == DRUMS && e.note == drum_notes[lane]) mask |= 1u << (e.tick / 24);
+        }
+        return mask;
+    }
+    uint16_t mask = preview_lane(lane);
+    if (!view && (lane == OPEN_HAT || lane == CLOSED_HAT)) {
+        uint16_t open_priority = jam_set.hits[OPEN_HAT] & ~jam_set.hits[CLOSED_HAT];
+        if (lane == OPEN_HAT) mask &= ~(preview_lane(CLOSED_HAT) & ~open_priority);
+        else mask &= ~(preview_lane(OPEN_HAT) & open_priority);
+    }
+    return mask;
+}
+
+int jam_pitch_step(int part, int step) {
+    if ((unsigned)part >= 3 || (unsigned)step >= 16) return 0;
+    if (jam_playing) return pitch_strip[part][step];
+    const JamTake *take = display_take();
+    int note = 0;
+    if (take) {
+        for (int i = 0; i < take->count && take->events[i].tick < BAR; ++i) {
+            JamEvent e = take->events[i];
+            if (e.tick / 24 == step && (part == 0 ? e.part == BASS : e.part == KEYS && e.ping == part-1)
+                && e.note > note) note = e.note;
+        }
+    }
+    return note;
+}
+
+void jam_drum_step(int lane, int step, int release) {
+    if ((unsigned)lane >= LANES || (unsigned)step >= 16) return;
+    uint16_t bit = 1u << step;
+    uint32_t flags = jam_guard();
+    if (release) {
+        jam_set.pins[lane] &= ~bit;
+        jam_set.hits[lane] &= ~bit;
+    } else {
+        unsigned old = preview_lane(lane);
+        jam_set.pins[lane] |= bit;
+        jam_set.hits[lane] = (jam_set.hits[lane] & ~bit) | (~old & bit);
+    }
+    jam_require_version(2);
+    jam_dirty |= 4;
+    jam_unguard(flags);
+}
+
+void jam_drum_generate(int lane) {
+    if (lane < -1 || lane >= LANES) return;
+    uint32_t flags = jam_guard();
+    for (int i=0; i<LANES; ++i)
+        if (lane < 0 || lane == i) ++jam_set.lane_seed[i];
+    jam_require_version(2);
+    jam_dirty |= 4;
+    jam_unguard(flags);
+}
+
+static void plot_event(JamEvent e, int step) {
+    if (e.part == BASS || e.part == KEYS) {
+        int row = e.part == BASS ? 0 : e.ping ? 2 : 1;
+        if (pitch_strip[row][step] < e.note) pitch_strip[row][step] = e.note;
+    }
 }
 
 static uint8_t limit(int v) { return v < 0 ? 0 : v > 127 ? 127 : (uint8_t)v; }
@@ -352,6 +465,26 @@ static void bar_start(int cut) {
                 bass_steps |= 1u << ((e->tick % BAR) / 24);
         }
     }
+    for (int l=0; l<LANES; ++l)
+        bar_drums[l] = lock_mask() & (1u<<DRUMS) ? 0 :
+            drum_pattern(l,phrase_bar,current.knobs[PULSE],current.knobs[ENERGY],bass_steps,style);
+    uint16_t both = bar_drums[OPEN_HAT] & bar_drums[CLOSED_HAT];
+    uint16_t open_wins = both & jam_set.hits[OPEN_HAT] & ~jam_set.hits[CLOSED_HAT];
+    bar_drums[OPEN_HAT] &= ~(both & ~open_wins);
+    bar_drums[CLOSED_HAT] &= ~open_wins;
+    for (int row=0; row<3; ++row)
+        for (int step=0; step<16; ++step) pitch_strip[row][step] = 0;
+    if (take && lock_mask())
+        for (unsigned n=cursor; n<take->count; ++n) {
+            JamEvent e = take->events[n];
+            if (e.tick >= (phrase_bar+1u)*BAR) break;
+            int step = (e.tick%BAR)/24;
+            if (!(lock_mask() & (1u<<e.part))) continue;
+            plot_event(e,step);
+            if (e.part == DRUMS)
+                for (int l=0; l<LANES; ++l)
+                    if (drum_notes[l] == e.note) bar_drums[l] |= 1u<<step;
+        }
     newbar->state = current;
     jam_sound_bar(&current);
 }
@@ -360,6 +493,7 @@ static void sound_event(JamEvent e) {
     if (e.part == CONTROL)
         current.knobs[e.note] = e.velocity;
     e.tick = jam_tick;
+    plot_event(e,jam_tick/24);
     remember(&history[recent[0]], e);
     jam_note(&e, &current);
 #ifdef JAM_TRACE
@@ -406,16 +540,14 @@ static void play_step(int step) {
         }
         hit(BASS, root + degree, step ? 90 : 114, 1+(step == 0 ? 61 : 28)*live_parts[BASS_GATE]/64);
     }
-    if (step == 0 || (pulse >= 80 ? step % 4 == 0 : (riff & accent) && (step == 7 || step == 10)))
-        hit(DRUMS, 36, step ? 98 : 116, 18);
-    if (step == 4 || step == 12)
-        hit(DRUMS, 38, 105, 16);
-    if ((step % 2 == 0 && (energy >= 28 || step % 4 == 2)) || (energy > 94 && step % 4 == 3)) {
-        int open = live_parts[DRUM_HATS] == HATS_OPEN || (live_parts[DRUM_HATS] == HATS_AUTO && energy > 80 && step % 4 == 2);
-        hit(DRUMS, open ? 46 : 42, step % 4 ? 69 : 85, 12);
+    for (int l=0; l<LANES; ++l) {
+        if (!(bar_drums[l] & accent)) continue;
+        int base = l == KICK ? (step ? 98 : 116) : l == SNARE ? 105 : l == CLAP ? 87 : step%4 ? 69 : 85;
+        const uint8_t *ctl = &live_parts[LANE_BASE+l*L_PARAMS];
+        int vel = base + ((int)ctl[L_ACCENT]+live_parts[KIT_ACCENT]-128)*(step%4 ? -1 : 1)/4;
+        vel = limit(vel) * ctl[L_LEVEL] / 100;
+        if (vel) hit(DRUMS,drum_notes[l],vel,16);
     }
-    if (fill && step > 12)
-        hit(DRUMS, step == 15 ? 45 : 38, 45 + (step - 12) * 14, 12);
     if (!fill && !(riff & accent) && !(style == 2 && energy < 50)) {
         int comp = (step == 2 || step == 6 || (step == 14 && energy >= 60)) && (energy >= 42 || step == 6);
         int density = live_parts[CH_DENSITY]-64;

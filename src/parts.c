@@ -98,6 +98,10 @@ void jam_editor_defaults(JamSet *set) {
     set->harmony = jam_default_harmony;
     for (int i = 0; i < PART_CONTROLS; ++i)
         set->parts[i] = control_at(i)->initial;
+    for (int i = 0; i < LANES; ++i) {
+        set->pins[i] = set->hits[i] = 0;
+        set->lane_seed[i] = 0;
+    }
     set->groove[PULSE] = 32;
     set->groove[ENERGY] = 72;
     set->groove[VARY] = 64;

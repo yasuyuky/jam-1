@@ -56,6 +56,9 @@ void jam_note(const JamEvent *e, const JamBar *bar) {
             echo = e->velocity / 127.0f;
         return;
     }
+    if (e->part == DRUMS && e->note == 42 && !bar->legacy_drums)
+        for (int i=0; i<VOICES; ++i)
+            if (voices[i].part == DRUMS && voices[i].note == 46) voices[i].gate = 0;
     int ping = e->part == KEYS && e->ping;
     int envelope = e->part == BASS ? 0 : ping ? 2 : 1;
     int tone = ping ? bar->ping_tone : bar->tone[e->part];

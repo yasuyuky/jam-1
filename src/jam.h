@@ -83,6 +83,8 @@ typedef struct {
     uint32_t seed;
     uint8_t version, parts[PART_CONTROLS], groove[4];
     JamHarmony harmony;
+    uint16_t pins[LANES], hits[LANES];
+    uint8_t lane_seed[LANES];
     JamTake takes[4]; /* Swap a completed capture into a slot in one operation. */
 } JamSet;
 
@@ -117,6 +119,9 @@ int jam_queue(int mode);
 int jam_lock(int part);
 void jam_knob(int knob, int value);
 int jam_capture(int slot, uint32_t *at_bar); /* -1 finds a free slot */
+void jam_drum_generate(int lane);
+void jam_drum_step(int lane, int step, int release);
+int jam_drum_mask(int lane, int view);
 int jam_pitch_step(int part, int step);
 void jam_editor_defaults(JamSet *set);
 int jam_part_max(int control);
