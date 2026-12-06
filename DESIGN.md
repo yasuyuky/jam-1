@@ -60,3 +60,29 @@ Write to flash while playback is stopped. On import, stage the incoming set and 
 2. **Capture the four bars just heard.** Tap REC during bar 9. Compare A's timing, pitches, velocities, and control changes with the performance log for bars 5–8. Lock A's bass and capture B. Verify that the bass matches while the keys vary. Also try capturing at startup, capturing with both slots full, and playing a note across a take boundary.
 3. **Round-trip the files.** Save A → A → B → A, open it in a fresh session, and play the same sixteen bars with the same patches. Import the MIDI file into a DAW and verify all three parts' start points and lengths. After importing a damaged file, importing an unsupported version, or disconnecting during transfer, verify that the previously saved set still plays.
 4. **Measure on the FM-1 and Mac.** With the patches loaded, measure free RAM, free flash, and audio processing time. Listen for dropouts during capture and USB reads. Save from the Mac browser, power-cycle the instrument, restore the file, and play the set. Use these measurements to decide whether more take slots will fit.
+
+## Part editing and global controls
+
+### Part pages on the FM-1 and Mac
+
+Capture a take in A, lock its bass, return to Jam and give the keyboard player a different sound and response. Capture the result in B. The two bass performances should match while the keys keep their own sound and notes on every replay, including after a save and restore.
+
+The FM-1 follows DUB-1's layer-button layout. A tap opens the matching editor and lights its button. Another tap on the active layer returns to Jam. EDIT + SEQ opens or closes the Set editor while stopped. HOME keeps its transport action of returning to live generation. EDIT + white key 5 also opens Chord, and white key 5 alone still locks Keys. The Mac control selector offers the same four part pages.
+
+| Button | Page | Controls and behavior |
+| --- | --- | --- |
+| ENV | Chord | Sound (Auto, Clav, EP, Organ, Synth), Tone, Level and Echo shape the keyboard voice. Auto follows the existing arrangement rules. |
+| ARP | Pings | Answer selects Off, Auto, More or Most for the keyboard player's single-note replies. Accent sets their velocity from 1 to 127. Chord strikes retain their velocities. |
+| LFO | Bass | Level controls bass gain and Tone controls its second harmonic. |
+| SEQ | Drums | Level controls kit gain. Hats selects Auto, Closed or Open for generated hi-hat strokes at their original ticks. |
+
+Chord and Pings share the Keys event track, patch, mix and lock. Page changes preserve transport, take selection, and locks. All part controls latch on the next live bar except Echo, which retains its tick-timed automation. Captures store resolved sounds and levels in the existing bar snapshots. Ping velocities and hat choices are already in the note events. The v1 layout supports playback and transfer of these edits. Opening a set resets live part editor choices while its takes recall their captured performances.
+
+### Subsequent increments
+
+1. Give Bass a sound selector and controls for articulation, note length and approach notes. Give Drums kit selection, ghost notes and kick alignment with the bass. Add a phrase-only lock to audition another sound over the same notes.
+2. Add a Global page with tempo, tap tempo and shared swing. Then add root, scale and a one- or two-chord progression. Queue harmonic changes at the next four-bar boundary. Define how locked pitches follow a new harmony before enabling transposition during a jam.
+3. Extend the tempo-synced delay with division, feedback and per-part sends. Measure audio load and delay memory on the FM-1 at the slowest supported tempo.
+4. Try one-shot fill, break and drop cues, selective mutation of the last bar of a take, and independent sound and playing-style presets. Capture should always preserve the result the player heard.
+
+For Global, start with the set's existing 64–180 BPM range and root pitch class. Make tempo changes preserve the current tick and keep the delay in sync. Apply swing to new performances before capture so replay uses the stored timing. Offer Dorian, minor and major with progressions expressed in scale degrees. Keep A and B available at their recorded pitches when auditioning a different live harmony. A useful first test is to capture a swung bass riff, change the live groove, and compare its recorded ticks before and after saving the set.
