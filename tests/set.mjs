@@ -298,7 +298,7 @@ test("MIDI expands the order into three instrument tracks on a 96 PPQ clock",()=
   }
 });
 
-test("v4 recalls a locked Lead with its own sound, notes and MIDI channel",()=>{
+test("v5 recalls a locked Lead with its own sound, notes and MIDI channel",()=>{
   const c=browserEngine();
   const phrasePage=3, mixPage=4;
   c.jam_lead_toggle();
@@ -324,7 +324,7 @@ test("v4 recalls a locked Lead with its own sound, notes and MIDI channel",()=>{
   c.action(4,0);
   c.action(4,1);
   const file=snapshot(c);
-  assert.equal(file[4],4);
+  assert.equal(file[4],5);
   const restored=browserEngine();
   assert.equal(load(restored,file),1);
   assert.deepEqual(snapshot(restored),file);

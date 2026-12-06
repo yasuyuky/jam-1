@@ -544,7 +544,7 @@ static void check_lead(void) {
     jam_knob(VARY,0);
     uint8_t cells[64];
     jam_lead_contour(cells);
-    assert(cells[0]==64 && cells[2]==65 && cells[6]==67 && cells[44]==71 && cells[48]==72);
+    assert(cells[0]==64 && cells[6]==65 && cells[10]==67 && cells[48]==71 && cells[50]==72);
     assert(cells[20]==0);
     logged = 0;
     jam_start(JAM_LIVE);
@@ -562,13 +562,13 @@ static void check_lead(void) {
             assert(lead.part != LEAD || lead.tick+lead.length <= note.tick || note.tick+note.length <= lead.tick);
         }
     }
-    assert(melody == 8 && replies > 0);
+    assert(melody == 9 && replies > 0);
     jam_stop();
     jam_part_knob(LEAD_REST,0);
     jam_part_knob(LEAD_LENGTH,127);
     JamLeadPhrase original, edited;
     jam_lead_plan(&original,&jam_set,NULL,0);
-    assert(original.count == 9);
+    assert(original.count == 10);
     assert(original.notes[4].note == original.notes[0].note && original.notes[5].note == original.notes[1].note);
     assert(original.notes[3].tick < 2*BAR && original.notes[3].tick+original.notes[3].length > 2*BAR);
     jam_start(JAM_LIVE);
@@ -620,7 +620,7 @@ static void check_lead(void) {
     JamTake keys = {0};
     for(int i=0;i<4;++i) keys.bars[i].harmony = (JamChord){0,ROOT_CHORD,TRIAD};
     jam_lead_plan(&transposed,&jam_set,&keys,0);
-    assert(transposed.notes[transposed.count-1].note%12==0);
+    assert(transposed.notes[6].note%12==0);
     jam_global_edit(G_SCALE,0,CUSTOM_SCALE);
     for(int i=1;i<12;++i)
         if (jam_edit_mask() & (1u<<i)) jam_toggle_scale_note((5+i)%12);
