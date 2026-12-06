@@ -79,6 +79,25 @@ static void tap_key(int key) {
     ui_input_only();
 }
 
+/* Compare high-frequency energy independently of the output level. */
+static double keys_brightness(int patch, int tone) {
+    jam_init();
+    JamBar bar = {.patch = {0, 1, patch}, .tone = {0, 0, tone}, .level = {0, 0, 100}};
+    JamEvent note = {.length = BAR, .part = KEYS, .note = 72, .velocity = 100};
+    jam_sound_bar(&bar);
+    jam_note(&note, &bar);
+    int32_t audio[4096];
+    jam_render(audio, 2048, 4096);
+    double energy = 0, differences = 0;
+    for (int i = 2; i < 4096; i += 2) {
+        double sample = audio[i], delta = sample - audio[i - 2];
+        energy += sample * sample;
+        differences += delta * delta;
+    }
+    assert(energy > 0);
+    return differences / energy;
+}
+
 static void check_part_pages(void) {
     jam_init();
     ui_init();
@@ -434,6 +453,8 @@ int main(int argc, char **argv) {
         check_boundaries();
         check_phrase_hold();
         check_part_pages();
+        for (int patch = 2; patch <= 5; ++patch)
+            assert(keys_brightness(patch, 127) > keys_brightness(patch, 0));
         puts("PASS: panel capture, synth event log, bass lock, order, flash and USB round trips");
         return 0;
     }
