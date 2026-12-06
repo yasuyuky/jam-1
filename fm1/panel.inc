@@ -4,28 +4,35 @@
 
 enum { JAM_STORE = 0x4a31 };
 static uint8_t file_buffer[MAX_FILE] JAM_POOL;
-enum { PAGE_JAM, PAGE_CHORD, PAGE_PINGS, PAGE_BASS, PAGE_DRUMS, PAGE_SET };
-static int page, show_load;
+enum { PAGE_JAM, PAGE_SCALE, PAGE_PROGRESSION, PAGE_CHORD, PAGE_PINGS, PAGE_BASS, PAGE_DRUMS, PAGE_SET };
+static int page, part_editor, edit_slot, show_load;
+static const char *const pitch_names[] = {"C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"};
+static const char *const scales[] = {"MAJOR","MINOR","DORIAN","MIXO","LYDIAN","PHRYG","LOCR","MAJ PENT","MIN PENT","CUSTOM","RYUKYU"};
+static const char *const slot_types[] = {"GEN","WRITE","HOLD"};
+static const char *const qualities[] = {"MAJ","MIN","DIM","SUS4","FIFTH","ROOT"};
+static const char *const extensions[] = {"TRIAD","7","MAJ7","9","13"};
+static const uint8_t white[] = {0,2,4,6,7,9,11,12,14,16,18,19,21,23,24,26};
+static const char *const global_labels[] = {"TEMPO","ROOT","SCALE","SWING","TYPE","ROOT","CHORD","EXT"};
+enum { SLOT_KNOB = 8 };
 static const struct {
     const char *title;
-    int button, count, knobs[4];
+    int button, knobs[4];
 } pages[] = {
-    [PAGE_JAM] = {"JAM", B_HOME, 4, {PULSE, ENERGY, VARY, ECHO}},
-    [PAGE_CHORD] = {"CHORD", B_ENV, 4, {KEY_SOUND, KEY_TONE, KEY_LEVEL, KEY_ECHO}},
-    [PAGE_PINGS] = {"PINGS", B_ARP, 2, {KEY_ANSWER, PING_VELOCITY}},
-    [PAGE_BASS] = {"BASS", B_LFO, 2, {BASS_LEVEL, BASS_TONE}},
-    [PAGE_DRUMS] = {"DRUMS", B_SEQ, 2, {DRUM_LEVEL, DRUM_HATS}},
-    [PAGE_SET] = {"SET", B_EDIT, 4, {PULSE, ENERGY, VARY, ECHO}}
+    [PAGE_JAM] = {"GROOVE 1/3", B_HOME, {PULSE, ENERGY, VARY, ECHO}},
+    [PAGE_SCALE] = {"SCALE 2/3", B_HOME, {G_TEMPO,G_ROOT,G_SCALE,G_SWING}},
+    [PAGE_PROGRESSION] = {"PROGRESSION 3/3", B_HOME, {SLOT_KNOB,G_SLOT_TYPE,G_QUALITY,G_EXTENSION}},
+    [PAGE_CHORD] = {"CHORD", B_ENV, {0}},
+    [PAGE_PINGS] = {"PINGS", B_ARP, {0}},
+    [PAGE_BASS] = {"BASS", B_LFO, {0}},
+    [PAGE_DRUMS] = {"DRUMS", B_SEQ, {0}},
+    [PAGE_SET] = {"SET", B_EDIT, {PULSE, ENERGY, VARY, ECHO}}
 };
-static const char *const part_labels[PART_CONTROLS] = {
-    [KEY_SOUND] = "SOUND", [KEY_TONE] = "TONE", [KEY_ANSWER] = "ANSWER", [KEY_ECHO] = "ECHO",
-    [KEY_LEVEL] = "LEVEL", [PING_VELOCITY] = "ACCENT", [BASS_LEVEL] = "LEVEL",
-    [BASS_TONE] = "TONE", [DRUM_LEVEL] = "LEVEL", [DRUM_HATS] = "HATS"
-};
-static const char *const hats[] = {"AUTO", "CLOSED", "OPEN"};
+static const int overview[] = {[PAGE_CHORD]=CH_OV,[PAGE_PINGS]=LD_PHRASE,[PAGE_BASS]=BA_OV,[PAGE_DRUMS]=DR_KIT};
 static int part_page(void) { return page >= PAGE_CHORD && page <= PAGE_DRUMS; }
-static const char *const sounds[] = {"AUTO", "CLAV", "EP", "ORGAN", "SYNTH"};
-static const char *const answers[] = {"OFF", "AUTO", "MORE", "MOST"};
+static int lead_page(void) { return page == PAGE_PINGS && part_editor <= LD_MIX; }
+static int ending_edit;
+static int drum_lane(void) { return part_editor - DR_KICK; }
+
 static uint32_t last_buttons, last_keys, message_ms;
 static char message[36];
 
@@ -124,14 +131,24 @@ static void ui_input_only(void) {
             page = page == PAGE_SET ? PAGE_JAM : PAGE_SET;
     } else {
         for (int p = PAGE_CHORD; p <= PAGE_DRUMS; ++p)
-            if (buttons & (1u << pages[p].button))
-                page = page == p ? PAGE_JAM : p;
+            if (buttons & (1u << pages[p].button)) {
+                int first = overview[p], count = p == PAGE_DRUMS ? 6 : p == PAGE_PINGS ? 5 : 3;
+                part_editor = page == p ? first + (part_editor-first+1)%count : first;
+                page = p;
+            }
     }
-    if (buttons & (1u << B_HOME)) {
-        page = PAGE_JAM;
-        uint32_t f = jam_guard();
-        jam_queue(JAM_LIVE);
-        jam_unguard(f);
+    if (buttons & (1u << B_HOME))
+        page = page == PAGE_JAM ? PAGE_SCALE : page == PAGE_SCALE ? PAGE_PROGRESSION : PAGE_JAM;
+    if (buttons & (1u << B_SEL)) {
+        if (lead_page()) {
+            ending_edit = !!(held & (1u << B_EDIT));
+            jam_lead_generate(ending_edit);
+            ui_say(ending_edit ? "NEW ENDING" : "NEW PHRASE",jam_mode != JAM_LIVE ? "NEXT LIVE" : jam_playing ? "NEXT PHRASE" : "");
+        }
+        if (page == PAGE_SCALE || page == PAGE_PROGRESSION)
+            jam_generate(page == PAGE_PROGRESSION);
+        if (page == PAGE_DRUMS)
+            jam_drum_generate(drum_lane());
     }
     if (buttons & (1u << B_SAVE)) {
         int n = jam_encode(file_buffer, MAX_FILE);
@@ -149,30 +166,58 @@ static void ui_input_only(void) {
         else
             capture_slot(-1);
     }
-    const unsigned white[5] = {0, 2, 4, 6, 7};
-    for (int i = 0; i < 5; ++i)
+    if (page == PAGE_SCALE || page == PAGE_PROGRESSION) {
+        if (held & (1u << B_EDIT)) {
+            if (page == PAGE_SCALE && jam_set.harmony.scale == CUSTOM_SCALE) {
+                for (int key = 0; key < NKEYS; ++key)
+                    if (down & (1u << key)) jam_toggle_scale_note((5 + key) % 12);
+            } else {
+                for (int i = 0; page == PAGE_SCALE && i < 3; ++i)
+                    if (down & (1u << white[i])) jam_global_edit(G_SCALE, 0, i);
+            }
+        } else {
+            for (int key = 0; key < NKEYS; ++key)
+                if (down & (1u << key))
+                    jam_global_edit(page == PAGE_SCALE ? G_ROOT : G_CHORD_ROOT, edit_slot, (5 + key) % 12);
+        }
+    }
+    if (page == PAGE_DRUMS && drum_lane() >= 0)
+        for (int step = 0; step < 16; ++step)
+            if (down & (1u << white[step])) jam_drum_step(drum_lane(),step,held & (1u << B_EDIT));
+    if (lead_page() && (down & (1u<<white[0]))) jam_lead_toggle();
+    for (int i = 0; i < 7; ++i)
         if (down & (1u << white[i])) {
             if (page == PAGE_SET) {
                 if (i < 2)
                     show_result(jam_order(i));
-            } else if (i < 2 && (held & (1u << B_EDIT)))
-                capture_slot(i);
-            else if (i == 4 && (held & (1u << B_EDIT)))
-                page = page == PAGE_CHORD ? PAGE_JAM : PAGE_CHORD;
-            else {
+            } else if (page != PAGE_JAM) {
+                continue;
+            } else if (held & (1u << B_EDIT)) {
+                if (i < 2)
+                    capture_slot(i);
+            } else {
                 uint32_t f = jam_guard();
-                int rc = i < 2 ? jam_queue(i) : jam_lock(i - 2);
+                int rc = i == 5 ? jam_queue(JAM_LIVE) : i < 2 ? jam_queue(i) : jam_lock(i == 6 ? LEAD : i - 2);
                 jam_unguard(f);
                 if (rc)
                     show_result(rc);
             }
         }
+    int algorithm = plat_enc(EN_ALGO);
+    if (algorithm && part_page()) {
+        int k = jam_page_control(part_editor,-1);
+        jam_part_knob(k,jam_part_value(k)+algorithm);
+    }
     for (int i = 0; i < 4; ++i) {
         int delta = plat_enc(EN_K1 + i);
-        if (!delta || i >= pages[page].count)
-            continue;
-        int k = pages[page].knobs[i];
-        if (part_page())
+        int k = part_page() ? jam_page_control(part_editor,i) : pages[page].knobs[i];
+        if (!delta || k < 0) continue;
+        if (page == PAGE_PROGRESSION && k == SLOT_KNOB) {
+            int slot = edit_slot + delta;
+            edit_slot = slot < 0 ? 0 : slot > 3 ? 3 : slot;
+        } else if (page == PAGE_SCALE || page == PAGE_PROGRESSION)
+            jam_global_edit(k, edit_slot, jam_global_value(k, edit_slot) + delta);
+        else if (part_page())
             jam_part_knob(k, jam_part_value(k) + delta);
         else
             jam_knob(i, jam_knobs[i] + delta);
@@ -183,58 +228,215 @@ static void ui_init(void) {
     last_buttons = plat_buttons();
     last_keys = plat_keys();
     page = PAGE_JAM;
+    edit_slot = 0;
     message[0] = 0;
     lcd_fill(0, 0, 240, 240, C_BLACK);
 }
 
+static void chord_text(char *out, int packed) {
+    static const char *const suffix[] = {"","m","dim","sus4","5","(1)"};
+    static const char *const ext[] = {"","7","maj7","9","13"};
+    int quality = (packed >> 4) & 15;
+    const char *extension = ext[packed >> 8];
+    const char *pieces[] = {pitch_names[packed & 15], quality == SUS4_CHORD ? extension : suffix[quality],
+                             quality == SUS4_CHORD ? suffix[quality] : extension};
+    for (int i = 0; i < 3; ++i)
+        for (const char *c = pieces[i]; *c; ++c) *out++ = *c;
+    *out = 0;
+}
+
+/* Fixed arc coordinates keep floating-point trigonometry out of the display loop. */
+static void draw_dial(int x, const char *caption, const char *value, int position, int maximum) {
+    static const int8_t arc[][2] = {{-14,14},{-18,8},{-20,0},{-18,-8},{-14,-14},{-8,-18},
+                                    {0,-20},{8,-18},{14,-14},{18,-8},{20,0},{18,8},{14,14}};
+    cv_begin(60, 70, C_BLACK);
+    int tick = maximum ? (position * 12 + maximum / 2) / maximum : 0;
+    for (int i = 1; i <= 12; ++i)
+        cv_line(30+arc[i-1][0],24+arc[i-1][1],30+arc[i][0],24+arc[i][1],
+                maximum && i <= tick ? C_HI : C_DIM);
+    if (maximum) {
+        cv_line(30+arc[tick][0],24+arc[tick][1],30+arc[tick][0]*3/4,24+arc[tick][1]*3/4,C_WHITE);
+        if (maximum <= 12)
+            for (int i = 0; i <= maximum; ++i) {
+                int at = (i*12 + maximum/2)/maximum;
+                cv_pset(30+arc[at][0],24+arc[at][1],C_WHITE);
+            }
+    }
+    cv_text((60-text_w(&FONT_S,value))/2,18,&FONT_S,value,C_WHITE);
+    cv_text((60-text_w(&FONT_S,caption))/2,46,&FONT_S,caption,C_GRAY);
+    cv_blit(x,140);
+}
+
+static void draw_pattern(void) {
+    static const char *const drums[] = {"K","S","OH","CH","CL"};
+    cv_begin(240,66,C_BLACK);
+    int step = jam_playing ? jam_tick/24 : -1;
+    if (page == PAGE_DRUMS) {
+        for (int l=0; l<LANES; ++l) {
+            int y = 1+13*l, pins = jam_drum_mask(l,2), hits = jam_drum_mask(l,3);
+            int heard = jam_drum_mask(l,0), preview = jam_drum_mask(l,1);
+            cv_text(0,y-2,&FONT_S,drums[l],l == drum_lane() ? C_HI : C_GRAY);
+            for (int i=0; i<16; ++i) {
+                int x = 24+13*i, bit = 1<<i;
+                cv_rect(x,y,10,9,(heard & bit) ? C_AMB : C_LINE);
+                if (pins & bit) {
+                    cv_line(x,y+8,x+9,y+8,C_WHITE);
+                    if (!(hits & bit)) cv_line(x+2,y+2,x+7,y+6,C_GRAY);
+                }
+                if ((heard ^ preview) & bit) cv_pset(x+5,y+1,C_WHITE);
+                if (i == step) cv_line(x+4,y+9,x+6,y+9,C_HI);
+            }
+        }
+    } else if (lead_page()) {
+        uint8_t notes[64];
+        jam_lead_contour(notes);
+        for (int i=0; i<64; ++i) {
+            int x=4+i*232/64, right=4+(i+1)*232/64;
+            if (!(i%16)) cv_line(x,3,x,60,C_LINE);
+            if (notes[i]) cv_rect(x,56-(notes[i]-48)*3/4,right-x,3,C_HI);
+            if (i==jam_phrase_slot()*16+step) cv_line(x,2,x,60,C_WHITE);
+        }
+        cv_line(ending_edit ? 120 : 4,62,235,62,C_AMB);
+    } else if (page == PAGE_PINGS || page == PAGE_BASS) {
+        int row = page == PAGE_BASS ? 0 : 2;
+        for (int i=0; i<16; ++i) {
+            int x=6+i*14, note=jam_pitch_step(row,i);
+            cv_line(x,4,x,60,i == step ? C_WHITE : C_LINE);
+            if (note) cv_rect(x,59-(note%24)*2,12,3,C_HI);
+        }
+    } else if (page == PAGE_SCALE) {
+        for (int note = 0; note < 12; ++note) {
+            int x = 20 * note, root = note == jam_set.root;
+            int in_scale = jam_edit_mask() & (1u << ((note - jam_set.root + 12) % 12));
+            cv_rect(x+1,15,18,26,in_scale ? C_AMB : C_DIM);
+            cv_text(x+1,18,&FONT_S,pitch_names[note],in_scale ? C_BLACK : C_WHITE);
+            if (root) cv_rect(x+3,45,14,3,C_WHITE);
+        }
+    } else {
+        for (int i=0; i<4; ++i) {
+            char chord[16];
+            chord_text(chord,page == PAGE_PROGRESSION ? jam_chord_info(i) : jam_played_chord(i));
+            int x=i*60, selected = page == PAGE_PROGRESSION && i == edit_slot;
+            cv_text(x+3,1,&FONT_S,chord,selected ? C_WHITE : C_HI);
+            cv_text(x+3,20,&FONT_S,slot_types[jam_global_value(G_SLOT_TYPE,i)],C_GRAY);
+            if (selected) cv_line(x,0,x,38,C_WHITE);
+            if (i == jam_phrase_slot()) cv_rect(x+2,40,54,3,C_HI);
+        }
+        int info = jam_chord_info(page == PAGE_PROGRESSION ? edit_slot : -1);
+        JamChord chord = {info & 15,(info>>4)&15,info>>8};
+        unsigned notes = 0;
+        int count = chord.extension == TRIAD ? 3 : chord.extension <= MAJ7 ? 4 : 5;
+        for (int i=0;i<count;++i) notes |= 1u << ((chord.root+jam_chord_interval(chord,i))%12);
+        for (int i=0;i<12;++i) {
+            cv_rect(6+i*19,49,17,12,(notes & (1u<<i)) ? C_AMB : C_DIM);
+            if (i == chord.root) cv_rect(12+i*19,55,4,3,C_WHITE);
+        }
+    }
+    cv_blit(0,52);
+}
+
 static void ui_frame(void) {
-    static uint32_t draw_ms;
+    static uint32_t draw_ms, sample_ms;
+    static unsigned frames, fps;
     ui_input_only();
     if (plat_ms() - draw_ms < 100)
         return;
     draw_ms = plat_ms();
+    ++frames;
+    if (draw_ms - sample_ms >= 1000) {
+        fps = (frames * 1000 + (draw_ms - sample_ms) / 2) / (draw_ms - sample_ms);
+        sample_ms = draw_ms;
+        frames = 0;
+    }
     const int x[4] = {0, 60, 120, 180};
     const char *const knobs[] = {"PULSE", "ENERGY", "VARY", "ECHO"};
-    char number[20], label[40], slots[8] = {'A', ' ', ' ', ' ', 'B', ' ', 0};
-    slots[1] = jam_take(0) ? (jam_dirty & 1 ? '*' : '+') : '-';
-    slots[5] = jam_take(1) ? (jam_dirty & 2 ? '*' : '+') : '-';
-    draw_text_box(0, 6, 240, &FONT_S, pages[page].title, C_HI, 1);
-    draw_text_box(0, 34, 240, &FONT_B, page == PAGE_SET ? jam_set.name : slots, C_WHITE, 1);
-    if (page == PAGE_SET) {
-        for (int i = 0; i < jam_set.count; ++i)
-            label[i] = 'A' + jam_set.order[i];
-        label[jam_set.count] = 0;
-        draw_text_box(0, 73, 240, &FONT_S, label[0] ? label : "CHOOSE A OR B", C_WHITE, 1);
-    } else {
-        fmt_int(number, jam_bar);
-        draw_text_box(0, 72, 110, &FONT_S, "BAR", C_GRAY, 1);
-        draw_text_box(110, 72, 130, &FONT_S, number, C_WHITE, 1);
+    char number[20], label[40];
+
+    const char *source = jam_mode == JAM_LIVE ? "LIVE" : jam_mode == JAM_SET ? "SET" : jam_mode ? "B" : "A";
+    char transition[16];
+    if (jam_pending != -2) {
+        const char *next = jam_pending == JAM_LIVE ? "LIVE" : jam_pending ? "B" : "A";
+        unsigned n = 0;
+        while (*source) transition[n++] = *source++;
+        transition[n++] = '>';
+        while (*next) transition[n++] = *next++;
+        transition[n] = 0;
+        source = transition;
     }
-    const char *mode = jam_pending != -2 ? (jam_pending < 0 ? "NEXT BAR: JAM"
-                                            : jam_pending   ? "NEXT BAR: B"
-                                                            : "NEXT BAR: A")
-                       : !jam_playing    ? "STOPPED"
-                       : jam_mode < 0    ? "LIVE"
-                       : jam_mode == 2   ? "SET PLAYBACK"
-                       : jam_mode        ? "LOOP B"
-                                         : "LOOP A";
-    draw_text_box(0, 103, 240, &FONT_S, mode, C_HI, 1);
+    draw_text_box(0,0,160,&FONT_S,part_page() ? jam_pages[part_editor].name : pages[page].title,C_HI,0);
+    draw_text_box(160,0,80,&FONT_S,source,C_WHITE,2);
+    chord_text(label,jam_chord_info(-1));
+    draw_text_box(0,20,120,&FONT_S,label,C_WHITE,0);
+    fmt_int(number,jam_bar);
+    unsigned n=0;
+    while (number[n]) ++n;
+    number[n++]='.';
+    number[n++]=(char)('1'+jam_tick/JAM_PPQ);
+    number[n]=0;
+    draw_text_box(120,20,120,&FONT_S,number,C_WHITE,2);
+    if (page == PAGE_SET) {
+        for (int i=0; i<jam_set.count; ++i) label[i]='A'+jam_set.order[i];
+        label[jam_set.count]=0;
+        cv_begin(240,66,C_BLACK);
+        cv_text(0,2,&FONT_S,jam_set.name,C_HI);
+        cv_text(0,28,&FONT_S,label[0] ? label : "CHOOSE A OR B",C_WHITE);
+        cv_blit(0,52);
+    } else draw_pattern();
+    const char *status = "";
+    if (part_page()) {
+        int k = jam_page_control(part_editor,-1);
+        status = jam_control_choice(k,jam_part_value(k));
+        if (page == PAGE_DRUMS && part_editor == DR_KIT && jam_kit_custom())
+            status = "CUSTOM KIT";
+    } else if (page == PAGE_SCALE) {
+        int key=jam_sounding_key();
+        status=scales[key>>4];
+        draw_text_box(0,120,90,&FONT_S,pitch_names[key&15],C_WHITE,2);
+    }
+    if (page == PAGE_JAM) {
+        label[0]='A';
+        label[1]=!jam_take(0) ? '-' : jam_dirty & 1 ? '*' : '+';
+        label[2]=' ';
+        label[3]='B';
+        label[4]=!jam_take(1) ? '-' : jam_dirty & 2 ? '*' : '+';
+        label[5]=0;
+        status=label;
+    }
+    if (lead_page()) {
+        draw_text_box(0,120,110,&FONT_S,(jam_locks & (1u<<LEAD)) ? "LOCKED" : jam_lead_enabled() ? "LEAD ON" : "LEAD OFF",C_WHITE,1);
+        draw_text_box(110,120,130,&FONT_S,status,C_HI,1);
+    } else if (page == PAGE_SCALE)
+        draw_text_box(94,120,146,&FONT_S,status,C_HI,0);
+    else draw_text_box(0,120,240,&FONT_S,status,C_HI,1);
     for (int i = 0; i < 4; ++i) {
-        int k = pages[page].knobs[i];
+        int k = part_page() ? jam_page_control(part_editor,i) : pages[page].knobs[i];
         const char *caption = "", *display = "";
-        if (i < pages[page].count) {
+        int position = 0, maximum = 0;
+        if (page == PAGE_SCALE || page == PAGE_PROGRESSION) {
+            int value = k == SLOT_KNOB ? edit_slot : jam_global_value(k,edit_slot);
+            static const uint8_t maxima[] = {116,11,SCALE_COUNT-1,12,2,11,ROOT_CHORD,4,3};
+            maximum = maxima[k];
+            position = k == G_TEMPO ? value-64 : value;
+            caption = k == SLOT_KNOB ? "SLOT" : global_labels[k];
+            fmt_int(number, k == SLOT_KNOB ? value+1 : value);
+            display = k == G_ROOT ? pitch_names[value] : k == G_SCALE ? scales[value]
+                    : k == G_SLOT_TYPE ? slot_types[value] : k == G_QUALITY ? qualities[value]
+                    : k == G_EXTENSION ? extensions[value] : number;
+        } else if (k >= 0) {
             int value = part_page() ? jam_part_value(k) : jam_knobs[k];
             fmt_int(number, value);
-            caption = part_page() ? part_labels[k] : knobs[k];
+            position = value;
+            maximum = part_page() ? jam_part_max(k) : 127;
+            caption = part_page() ? jam_control_name(k) : knobs[k];
             display = number;
             if (part_page()) {
-                if (k == KEY_SOUND) display = sounds[value];
-                if (k == KEY_ANSWER) display = answers[value];
-                if (k == DRUM_HATS) display = hats[value];
+                const char *choice = jam_control_choice(k,value);
+                if (*choice) display = choice;
+                position -= jam_control_min(k);
+                maximum -= jam_control_min(k);
             }
         }
-        draw_text_box(x[i], 139, 60, &FONT_S, caption, C_GRAY, 1);
-        draw_text_box(x[i], 160, 60, &FONT_S, display, C_WHITE, 1);
+        draw_dial(x[i], caption, display, position, maximum);
     }
     if (show_load) {
         fmt_int(number, plat_cpu_peak());
@@ -244,21 +446,44 @@ static void ui_frame(void) {
         number[n++] = '%';
         number[n++] = ' ';
         fmt_int(number + n, plat_xruns());
-        draw_text_box(0, 195, 130, &FONT_S, "PEAK / XRUNS", C_GRAY, 1);
-        draw_text_box(130, 195, 110, &FONT_S, number, C_HI, 1);
+        while (number[n]) ++n;
+        number[n++] = ' ';
+        fmt_int(number + n, fps);
+        draw_text_box(0, 212, 150, &FONT_S, "PEAK  XRUNS  FPS", C_GRAY, 0);
+        draw_text_box(150, 212, 90, &FONT_S, number, C_HI, 2);
     } else
-        draw_text_box(0, 195, 240, &FONT_S,
+        draw_text_box(0, 212, 240, &FONT_S,
                       message[0] && plat_ms() - message_ms < 2600 ? message
-                      : page == PAGE_SET                                  ? "REC: UNDO   SAVE: STORE"
+                      : jam_mode != JAM_LIVE && part_page() ? "EDITS: NEXT LIVE"
+                      : (page == PAGE_PROGRESSION || page == PAGE_SCALE) && jam_harmony_pending()
+                        ? (jam_mode == JAM_LIVE ? "EDITS: NEXT PHRASE" : "EDITS: NEXT LIVE")
+                      : page == PAGE_SCALE && jam_set.harmony.scale == CUSTOM_SCALE ? "EDIT + KEY: TOGGLE NOTE"
+                      : page == PAGE_SCALE ? "EDIT + 1 MAJ   2 MIN   3 DOR"
+                      : lead_page() ? "SEL: NEW  EDIT+SEL: END"
+                      : page == PAGE_SET ? "REC: UNDO   SAVE: STORE"
                                                                   : "REC: CAPTURE  EDIT+SEQ: SET",
                       C_HI, 1);
     unsigned leds = jam_source == 0 ? 1u : jam_source == 1 ? 4u : 0u;
     if (jam_pending >= 0 && (plat_ms() / 200u) % 2u)
         leds |= jam_pending == 0 ? 1u : 4u;
+    if (jam_locks & (1u<<LEAD)) leds |= 1u<<white[6];
     const unsigned lock_key[] = {4, 6, 7};
     for (int p = 0; p < 3; ++p)
         if (jam_locks & (1u << p))
             leds |= 1u << lock_key[p];
+    if (page == PAGE_SCALE) {
+        unsigned mask = jam_edit_mask();
+        leds = 0;
+        for (int k = 0; k < NKEYS; ++k)
+            if (mask & (1u << ((17 + k - jam_set.root) % 12))) leds |= 1u << k;
+    }
+    if (page == PAGE_DRUMS && drum_lane() >= 0) {
+        leds = 0;
+        int preview = jam_drum_mask(drum_lane(),1);
+        for (int i=0;i<16;++i)
+            if (preview & (1u<<i)) leds |= 1u<<white[i];
+    }
+    if (lead_page()) leds = jam_lead_enabled() ? 1u<<white[0] : 0;
     plat_leds((jam_playing ? 1u << B_PLAY : 0) | (1u << pages[page].button), leds);
 }
 
