@@ -2,7 +2,7 @@
 
 enum { RATE = 44100, VOICES = 16, DELAY = 32768 };
 typedef struct {
-    float phase, step, envelope, decay, color, attack;
+    float phase, step, envelope, decay, color, brightness, attack;
     unsigned gate;
     uint8_t part, patch, note;
 } Voice;
@@ -62,6 +62,7 @@ void jam_note(const JamEvent *e, const JamBar *bar) {
                  .patch = bar->patch[e->part],
                  .note = e->note,
                  .color = bar->tone[e->part] / 127.0f,
+                 .brightness = 1.0f + (bar->tone[e->part] - 78) / 90.0f,
                  .attack = 0.0f,
                  .gate = (unsigned)e->length * RATE * 60u / (jam_set.bpm * JAM_PPQ),
                  .envelope = e->velocity * bar->level[e->part] / (127.0f * 127.0f)};
@@ -99,16 +100,17 @@ static float sample(Voice *v) {
         else {
             switch (v->patch) {
             case 2:
-                s = 0.13f * s + 0.10f * wave(3 * p) + 0.05f * wave(5 * p);
+                s = 0.13f * s + 0.10f * v->brightness * wave(3 * p)
+                    + 0.05f * v->brightness * wave(5 * p);
                 break;
             case 3:
-                s = 0.22f * wave(1 + p + 0.15f * v->envelope * harmonic);
+                s = 0.22f * wave(1 + p + 0.15f * v->brightness * v->envelope * harmonic);
                 break;
             case 4:
-                s = 0.14f * s + 0.09f * harmonic + 0.07f * wave(3 * p);
+                s = 0.14f * s + 0.09f * v->brightness * harmonic + 0.07f * v->brightness * wave(3 * p);
                 break;
             default:
-                s = 0.14f * s + 0.13f * (2 * p - 1);
+                s = 0.14f * s + 0.13f * v->brightness * (2 * p - 1);
                 break;
             }
             s *= 0.7f + 0.5f * v->color;
