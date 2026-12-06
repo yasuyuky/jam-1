@@ -19,7 +19,7 @@ Open [the local instrument](http://127.0.0.1:8765) in Chrome or Edge.
 
 To copy a set from a JAM-1 device, use a USB data cable, select **Connect USB**, and allow MIDI SysEx access. Select **Read set**, then **Save set**. To restore a file, stop playback on the instrument, choose **Open set** in the browser and select **Send set**. A complete, validated transfer replaces the set saved on the device. The page processes the music locally.
 
-The Mac workflow has been tested in Chrome using CoreMIDI and the emulated FM-1. A fresh page downloaded a byte-for-byte copy of the uploaded set. LMMS imported the MIDI export, and all 448 notes in the example matched the native set in pitch, velocity and timing.
+The Mac workflow has been tested in Chrome on both an emulated and a physical FM-1. On the physical unit, Chrome downloaded a byte-for-byte copy of the uploaded set, including after a power cycle. The unit played the saved sixteen-bar order and stopped. macOS may show the previous firmware's MIDI port name after an update. The browser checks the JAM-1 protocol when connecting. LMMS imported the MIDI export, and all 448 notes in the example matched the native set in pitch, velocity and timing.
 
 ## FM-1 controls
 
@@ -71,7 +71,7 @@ The build checks the three SDK files against the platform's SHA-256 digests and 
 python3 tests/device.py /path/to/fm1-live build/jam-1.fwsc build/demo/evening-jam.jam1
 ```
 
-The test boots the package, writes a set over emulated USB MIDI, interrupts a second import and compares the file read after reboot with the original. In a separate strict-mode run, the emulated FM-1 captured take A and served a USB read during playback. Its panel showed a peak of 18% for the latest measurement window and zero underruns at bar 6. Physical FM-1 playback, flash retention and audio headroom still need a hardware check. See the [design and acceptance criteria](DESIGN.md) and the [FM-1 emulator](https://github.com/joakimeriksson/fm1-emu).
+The test boots the package, writes a set over emulated USB MIDI, interrupts a second import and compares the file read after reboot with the original. In a separate strict-mode run, the emulated FM-1 captured take A and served a USB read during playback. Its panel showed a peak of 18% for the latest measurement window and zero underruns at bar 6. Audio headroom during capture and USB reads still needs measurement on the physical unit. See the [design and acceptance criteria](DESIGN.md) and the [FM-1 emulator](https://github.com/joakimeriksson/fm1-emu).
 
 ### Capacity on the FM-1
 
