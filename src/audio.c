@@ -2,16 +2,16 @@
 
 enum { RATE = 44100, VOICES = 16, DELAY = 32768 };
 typedef struct {
-    float phase, step, envelope, decay, color, brightness, attack;
+    float phase, step, envelope, decay, color, brightness, attack, attack_rate, release_rate;
     unsigned gate;
-    uint8_t part, patch, note;
+    uint8_t part, patch, note, ping;
 } Voice;
 
 static Voice voices[VOICES];
 static float pitch[128], sine[256];
 static int16_t delay[DELAY] JAM_POOL;
 static unsigned delay_pos, delay_time, clock_phase;
-static float echo;
+static float echo, ping_echo;
 static uint32_t noise;
 
 void jam_audio_clock_reset(void) { clock_phase = RATE * 60u; }
@@ -37,9 +37,12 @@ void jam_sound_init(void) {
     noise = 7;
 }
 
+void jam_sound_tempo(void) { delay_time = (RATE * 45u) / jam_tempo; }
+
 void jam_sound_bar(const JamBar *bar) {
     echo = bar->knobs[ECHO] / 127.0f;
-    delay_time = (RATE * 45u) / jam_set.bpm;
+    ping_echo = bar->ping_echo / 127.0f;
+    jam_sound_tempo();
 }
 
 void jam_release(void) {
@@ -53,24 +56,42 @@ void jam_note(const JamEvent *e, const JamBar *bar) {
             echo = e->velocity / 127.0f;
         return;
     }
+    int ping = e->part == KEYS && e->ping;
+    int envelope = e->part == BASS ? 0 : ping ? 2 : 1;
+    int tone = ping ? bar->ping_tone : bar->tone[e->part];
+    int level = ping ? bar->ping_level : bar->level[e->part];
     Voice *v = &voices[0];
     for (int i = 0; i < VOICES; ++i)
         if (voices[i].envelope < v->envelope)
             v = &voices[i];
     *v = (Voice){.step = pitch[e->note],
                  .part = e->part,
-                 .patch = bar->patch[e->part],
+                 .patch = ping ? bar->ping_patch : bar->patch[e->part],
+                 .ping = ping,
                  .note = e->note,
-                 .color = bar->tone[e->part] / 127.0f,
-                 .brightness = 1.0f + (bar->tone[e->part] - 78) / 90.0f,
-                 .attack = 0.0f,
-                 .gate = (unsigned)e->length * RATE * 60u / (jam_set.bpm * JAM_PPQ),
-                 .envelope = e->velocity * bar->level[e->part] / (127.0f * 127.0f)};
+                 .color = tone / 127.0f,
+                 .brightness = 1.0f + (tone - 78) / 90.0f,
+                 .attack_rate = e->part == DRUMS ? 0.025f : 0.025f / (1 + 0.5f*bar->attack[envelope]),
+                 .release_rate = e->part == DRUMS ? 0.997f : 1.0f - 0.003f / (1 + 0.1f*bar->release[envelope]),
+                 .gate = (unsigned)e->length * RATE * 60u / (jam_tempo * JAM_PPQ),
+                 .envelope = e->velocity * level / (127.0f * 127.0f)};
     v->decay = v->patch == 4 ? 0.999995f : v->part == BASS ? 0.99988f : 0.9998f;
+    if (e->part == BASS)
+        v->color *= (64 + bar->bass_bright) / 128.0f;
     if (e->part == DRUMS) {
+        int lane = e->note == 36 ? KICK : e->note == 38 ? SNARE : e->note == 46 ? OPEN_HAT
+                 : e->note == 42 ? CLOSED_HAT : CLAP;
+        int kit = bar->kit[lane];
+        v->patch = kit;
         v->gate = RATE;
         v->step = (e->note == 36 ? 49.0f : 180.0f) / RATE;
         v->decay = e->note == 46 ? 0.99963f : e->note == 42 ? 0.9981f : 0.99945f;
+        if (kit) {
+            const float pitch_ratio[] = {1.0f,0.74f,1.38f,0.93f};
+            const float decay_ratio[] = {1.0f,0.76f,1.7f,1.15f};
+            v->step *= pitch_ratio[kit];
+            v->decay = 1.0f-(1.0f-v->decay)*decay_ratio[kit];
+        }
     }
 }
 
@@ -89,14 +110,20 @@ static float sample(Voice *v) {
             s = wave(p) * 0.62f;
         else if (v->note == 38)
             s = (hiss * 0.75f + wave(p) * 0.25f) * 0.44f;
+        else if (v->note == 39)
+            s = hiss * (0.25f + 0.18f*wave(4*p));
         else
             s = hiss * 0.20f;
+        if (v->patch == 3) s = 0.7f*s + 0.06f*wave(7*p);
         v->phase += v->step * (1.0f + 4.0f * v->envelope * v->envelope);
     } else {
         s = wave(p);
         float harmonic = wave(2 * p);
-        if (v->part == BASS)
+        if (v->part == BASS) {
             s = 0.34f * s + 0.12f * harmonic * v->color;
+            if (v->patch == 6) s += 0.16f * (2*p-1) * v->envelope;
+            if (v->patch == 7) s = 0.40f*wave(p) + 0.04f*harmonic*v->color;
+        }
         else {
             switch (v->patch) {
             case 2:
@@ -119,9 +146,9 @@ static float sample(Voice *v) {
     }
     if (v->phase >= 1)
         v->phase -= 1;
-    v->attack += (1.0f - v->attack) * 0.025f;
+    v->attack += (1.0f - v->attack) * v->attack_rate;
     float out = s * v->envelope * v->attack;
-    v->envelope *= v->gate ? v->decay : 0.997f;
+    v->envelope *= v->gate ? v->decay : v->release_rate;
     if (v->gate)
         --v->gate;
     return out;
@@ -143,24 +170,25 @@ void jam_render(int32_t *stereo, unsigned frames, unsigned gain) {
                 clock_phase -= RATE * 60u;
                 jam_clock();
             }
-            clock_phase += jam_set.bpm * JAM_PPQ;
+            clock_phase += jam_tempo * JAM_PPQ;
         }
-        float dry = 0, keys = 0;
+        float dry = 0, keys = 0, pings = 0;
         for (int j = 0; j < VOICES; ++j) {
             float s = sample(&voices[j]);
-            if (voices[j].part == KEYS)
+            if (voices[j].ping) pings += s;
+            else if (voices[j].part == KEYS)
                 keys += s;
             else
                 dry += s;
         }
         float wet = delay[(delay_pos - delay_time) & (DELAY - 1)] / 16384.0f;
-        float send = keys * echo + wet * 0.39f;
+        float send = keys * echo + pings * ping_echo + wet * 0.39f;
         if (send > 1.99f)
             send = 1.99f;
         if (send < -1.99f)
             send = -1.99f;
         delay[delay_pos++ & (DELAY - 1)] = (int16_t)(send * 16384.0f);
-        stereo[2 * i] = pcm(dry + keys + wet * 0.42f, gain);
-        stereo[2 * i + 1] = pcm(dry + keys + wet * 0.64f, gain);
+        stereo[2 * i] = pcm(dry + keys + pings + wet * 0.42f, gain);
+        stereo[2 * i + 1] = pcm(dry + keys + pings + wet * 0.64f, gain);
     }
 }

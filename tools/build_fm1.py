@@ -52,7 +52,7 @@ def firmware():
     spec = importlib.util.spec_from_file_location("dub_build", path)
     build = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(build)
-    build.O2_UNITS = ["jam/" + f for f in ("jam.c","audio.c","file.c","wire.c")]
+    build.O2_UNITS = ["jam/" + f for f in ("parts.c","jam.c","audio.c","file.c","wire.c")]
     build.CFLAGS += ["-DJAM_DEVICE", "-Ifirmware/src/jam"]
     build.PRODUCT = "FM-1_740001"
     build.generate = fonts

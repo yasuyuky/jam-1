@@ -3,7 +3,7 @@
 JamSet jam_set JAM_POOL;
 uint32_t jam_bar;
 uint16_t jam_tick;
-uint8_t jam_playing, jam_dirty, jam_locks, jam_knobs[4];
+uint8_t jam_playing, jam_dirty, jam_locks, jam_tempo;
 int jam_mode, jam_pending, jam_source;
 enum { NO_QUEUE = -2, HISTORY = 9, CARRIES = 12 };
 enum { RIFF_REPEAT, RIFF_REST, RIFF_OCTAVE, RIFF_APPROACH };
@@ -25,12 +25,13 @@ static JamBar current;
 static const JamTake *playing_take;
 static int resume_source;
 static uint8_t applied[4];
-static const uint8_t part_defaults[PART_CONTROLS] = {
-    [KEY_SOUND] = SOUND_AUTO, [KEY_TONE] = 78, [KEY_ANSWER] = ANSWER_AUTO, [KEY_LEVEL] = 88,
-    [PING_VELOCITY] = 82, [BASS_LEVEL] = 104, [BASS_TONE] = 55, [DRUM_LEVEL] = 100,
-    [DRUM_HATS] = HATS_AUTO
-};
-static uint8_t part_controls[PART_CONTROLS], bar_answer, bar_ping_velocity, bar_hats;
+static uint8_t live_parts[PART_CONTROLS];
+static unsigned step_hash(unsigned seed, unsigned step) {
+    unsigned v = seed * 2654435761u + step * 2246822519u;
+    v ^= v >> 16;
+    return (v * 3266489917u) >> 24;
+}
+
 static uint8_t limit(int v) { return v < 0 ? 0 : v > 127 ? 127 : (uint8_t)v; }
 
 const JamTake *jam_take(int slot) {
@@ -39,8 +40,6 @@ const JamTake *jam_take(int slot) {
 
 void jam_reset_transport(void) {
     jam_stop();
-    for (int i = 0; i < PART_CONTROLS; ++i)
-        part_controls[i] = part_defaults[i];
     jam_bar = 0;
     jam_tick = 0;
     jam_mode = JAM_LIVE;
@@ -52,19 +51,20 @@ void jam_reset_transport(void) {
     jam_release();
 }
 
+void jam_require_version(unsigned version) {
+    if (jam_set.version < version) jam_set.version = version;
+}
+
 void jam_init(void) {
-    jam_set = (JamSet){.name = "Evening Jam", .bpm = 104, .root = 2, .slot = {0, 1}};
-    jam_knobs[PULSE] = 32;
-    jam_knobs[ENERGY] = 72;
-    jam_knobs[VARY] = 64;
-    jam_knobs[ECHO] = 28;
-    random_state = 0x4a414d31u;
+    jam_set = (JamSet){.name = "Evening Jam", .bpm = 104, .root = 2, .slot = {0, 1}, .version = 2};
+    jam_editor_defaults(&jam_set);
     jam_dirty = 0;
+    jam_tempo = jam_set.bpm;
     jam_sound_init();
     jam_reset_transport();
 }
 
-void jam_mix_seed(uint32_t entropy) { random_state ^= entropy; }
+void jam_mix_seed(uint32_t entropy) { jam_set.seed ^= entropy; }
 
 void jam_stop(void) {
     jam_playing = 0;
@@ -82,11 +82,13 @@ void jam_start(int mode) {
     next_tick = 0;
     jam_bar = jam_tick = order_pos = phrase_bar = style = 0;
     bass_ending = RIFF_REPEAT;
+    random_state = jam_set.seed;
     jam_mode = mode;
     if (mode >= 0)
         jam_source = mode == JAM_SET ? jam_set.order[0] : mode;
     for (int k = 0; k < 4; ++k)
         applied[k] = jam_knobs[k];
+    jam_tempo = jam_set.bpm;
     jam_audio_clock_reset();
     jam_playing = 1;
 }
@@ -116,28 +118,11 @@ int jam_lock(int part) {
 }
 
 void jam_knob(int k, int value) {
-    if ((unsigned)k < 4)
+    if ((unsigned)k < 4 && jam_knobs[k] != limit(value)) {
         jam_knobs[k] = limit(value);
-}
-
-int jam_part_value(int control) {
-    if ((unsigned)control >= PART_CONTROLS)
-        return -1;
-    return control == KEY_ECHO ? jam_knobs[ECHO] : part_controls[control];
-}
-
-void jam_part_knob(int control, int value) {
-    if ((unsigned)control >= PART_CONTROLS)
-        return;
-    uint8_t v = limit(value);
-    switch (control) {
-    case KEY_ECHO: jam_knob(ECHO, v); return;
-    case KEY_SOUND: if (v > SOUND_SYNTH) v = SOUND_SYNTH; break;
-    case KEY_ANSWER: if (v > ANSWER_MOST) v = ANSWER_MOST; break;
-    case DRUM_HATS: if (v > HATS_OPEN) v = HATS_OPEN; break;
-    case PING_VELOCITY: if (!v) v = 1; break;
+        jam_require_version(2);
+        jam_dirty |= 4;
     }
-    part_controls[control] = v;
 }
 
 int jam_order(int slot) {
@@ -217,21 +202,57 @@ static void bar_start(int cut) {
     }
     applied[ENERGY] = jam_knobs[ENERGY];
     applied[ECHO] = jam_knobs[ECHO];
+    for (int i=0; i<PART_CONTROLS; ++i) live_parts[i] = jam_set.parts[i];
     current = (JamBar){.patch = {0, 1, 2},
-                       .level = {part_controls[DRUM_LEVEL], part_controls[BASS_LEVEL], part_controls[KEY_LEVEL]},
-                       .tone = {72, part_controls[BASS_TONE], part_controls[KEY_TONE]},
+                       .level = {jam_set.parts[DRUM_LEVEL], jam_set.parts[BASS_LEVEL], jam_set.parts[KEY_LEVEL]},
+                       .tone = {72, jam_set.parts[BASS_TONE], jam_set.parts[KEY_TONE]},
                        .chord = phrase_bar / 2,
                        .riff_bar = phrase_bar % 2};
     for (int k = 0; k < 4; ++k)
         current.knobs[k] = applied[k];
     current.patch[KEYS] = applied[PULSE] >= 80 ? 5 : style == 2 ? 4 : applied[ENERGY] < 50 ? 3 : 2;
-    if (part_controls[KEY_SOUND] != SOUND_AUTO)
-        current.patch[KEYS] = part_controls[KEY_SOUND] + 1;
-    bar_answer = part_controls[KEY_ANSWER];
-    bar_ping_velocity = part_controls[PING_VELOCITY];
-    bar_hats = part_controls[DRUM_HATS];
+    if (jam_set.parts[KEY_SOUND] != SOUND_AUTO)
+        current.patch[KEYS] = jam_set.parts[KEY_SOUND] + 1;
+    int bass_sound = live_parts[BASS_SOUND];
+    current.patch[BASS] = bass_sound ? 5 + bass_sound : 1;
+    current.bass_bright = live_parts[BASS_BRIGHT];
+    current.ping_patch = live_parts[PING_SOUND] ? live_parts[PING_SOUND]+1
+                        : applied[PULSE] >= 80 ? 5 : style == 2 ? 4 : applied[ENERGY] < 50 ? 3 : 2;
+    current.ping_tone = live_parts[PING_TONE];
+    current.ping_level = live_parts[PING_LEVEL];
+    current.ping_echo = live_parts[PING_ECHO];
+    const int attacks[] = {BASS_ATTACK,CH_ATTACK,PING_ATTACK};
+    const int releases[] = {BASS_RELEASE,CH_RELEASE,PING_RELEASE};
+    for (int i=0; i<3; ++i) {
+        current.attack[i] = live_parts[attacks[i]];
+        current.release[i] = live_parts[releases[i]];
+    }
+    for (int l=0; l<LANES; ++l) current.kit[l] = live_parts[LANE_BASE+l*L_PARAMS+L_SOUND];
     if (take && lock_mask()) {
         const JamBar *saved = &take->bars[phrase_bar];
+        if (jam_mode != JAM_LIVE) {
+            current = *saved;
+        } else {
+            if (jam_locks & (1u << DRUMS)) {
+                current.legacy_drums = saved->legacy_drums;
+                for (int l=0; l<LANES; ++l) current.kit[l] = saved->kit[l];
+            }
+            if (jam_locks & (1u << BASS)) {
+                current.bass_bright = saved->bass_bright;
+                current.attack[0] = saved->attack[0];
+                current.release[0] = saved->release[0];
+            }
+            if (jam_locks & (1u << KEYS)) {
+                current.ping_patch = saved->ping_patch;
+                current.ping_tone = saved->ping_tone;
+                current.ping_level = saved->ping_level;
+                current.ping_echo = saved->ping_echo;
+                for (int i=1; i<3; ++i) {
+                    current.attack[i] = saved->attack[i];
+                    current.release[i] = saved->release[i];
+                }
+            }
+        }
         current.chord = saved->chord;
         current.riff_bar = saved->riff_bar;
         for (int p = 0; p < 3; ++p)
@@ -251,6 +272,17 @@ static void bar_start(int cut) {
         while (cursor < take->count && take->events[cursor].tick < phrase_bar * BAR)
             ++cursor;
     bass_steps = current.riff_bar ? 0x4509u : 0x1489u;
+    if (live_parts[BASS_RIFF] == 1) bass_steps = 0x1489u;
+    if (live_parts[BASS_RIFF] > 2 && phrase_bar == live_parts[BASS_RIFF]-1) bass_steps ^= 0x0220;
+    int shift = live_parts[BASS_SYNC];
+    bass_steps = ((bass_steps << shift) | (bass_steps >> (16-shift))) & 65535u;
+    for (int i=1; i<16; ++i) {
+        int diff = live_parts[BASS_DENSITY] - 64;
+        if ((int)step_hash(phrase_bar,i) < (diff < 0 ? -diff : diff)*3) {
+            if (diff < 0) bass_steps &= ~(1u << i);
+            else bass_steps |= 1u << i;
+        }
+    }
     if (bass_ending == RIFF_REST)
         bass_steps &= 0x0fffu;
     if (take && (lock_mask() & (1u << BASS))) {
@@ -300,7 +332,7 @@ static void play_step(int step) {
     if (step == 4 || step == 12)
         hit(DRUMS, 38, 105, 16);
     if ((step % 2 == 0 && (energy >= 28 || step % 4 == 2)) || (energy > 94 && step % 4 == 3)) {
-        int open = bar_hats == HATS_OPEN || (bar_hats == HATS_AUTO && energy > 80 && step % 4 == 2);
+        int open = live_parts[DRUM_HATS] == HATS_OPEN || (live_parts[DRUM_HATS] == HATS_AUTO && energy > 80 && step % 4 == 2);
         hit(DRUMS, open ? 46 : 42, step % 4 ? 69 : 85, 12);
     }
     if (fill && step > 12)
@@ -315,10 +347,10 @@ static void play_step(int step) {
                     pulse >= 80                 ? 16
                     : step == 14 && energy < 78 ? 60
                                                 : 32);
-        } else if (step % 4 == 1 && bar_answer != ANSWER_OFF) {
-            int answer_bar = current.riff_bar && (style == 2 || bar_answer >= ANSWER_MORE);
-            if (answer_bar || bar_answer == ANSWER_MOST)
-                hit(KEYS, 72 + jam_set.root + (step < 8 ? 5 : 3), bar_ping_velocity, 28);
+        } else if (step % 4 == 1 && live_parts[KEY_ANSWER] != ANSWER_OFF) {
+            int answer_bar = current.riff_bar && (style == 2 || live_parts[KEY_ANSWER] >= ANSWER_MORE);
+            if (answer_bar || live_parts[KEY_ANSWER] == ANSWER_MOST)
+                hit(KEYS, 72 + jam_set.root + (step < 8 ? 5 : 3), live_parts[PING_VELOCITY], 28);
         }
     }
 }
@@ -335,11 +367,6 @@ void jam_clock(void) {
         if (jam_pending != NO_QUEUE) {
             jam_mode = jam_pending;
             jam_source = jam_mode >= 0 ? jam_mode : resume_source;
-            if (jam_mode == JAM_LIVE && jam_take(jam_source)) {
-                const JamBar *base = &jam_take(jam_source)->bars[0];
-                for (int k = 0; k < 4; ++k)
-                    jam_knobs[k] = base->knobs[k];
-            }
             jam_pending = NO_QUEUE;
             phrase_bar = 0;
             cut = 1;
@@ -439,6 +466,7 @@ int jam_capture(int slot, uint32_t *at_bar) {
     for (int i = 0; i < 4; ++i)
         history[bars[i]].pinned = 0;
     if (ok) {
+        jam_require_version(2);
         jam_set.slot[slot] = (uint8_t)spare;
         jam_set.used[slot] = 1;
         jam_dirty |= 1u << slot;
