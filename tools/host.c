@@ -79,6 +79,86 @@ static void tap_key(int key) {
     ui_input_only();
 }
 
+static void check_part_pages(void) {
+    jam_init();
+    ui_init();
+    tap_button(B_PLAY);
+    ticks(1);
+    tap_button(B_ENV);
+    enc_acc[EN_K1] = SOUND_ORGAN;
+    enc_acc[EN_K2] = -30;
+    enc_acc[EN_K3] = -10;
+    enc_acc[EN_K4] = 10;
+    ui_input_only();
+    tap_button(B_ARP);
+    enc_acc[EN_K1] = ANSWER_MOST - ANSWER_AUTO;
+    enc_acc[EN_K2] = 8;
+    ui_input_only();
+    tap_button(B_LFO);
+    enc_acc[EN_K1] = -9;
+    enc_acc[EN_K2] = 5;
+    ui_input_only();
+    tap_button(B_SEQ);
+    enc_acc[EN_K1] = -10;
+    enc_acc[EN_K2] = HATS_OPEN;
+    enc_acc[EN_K3] = 10;
+    ui_input_only();
+    edit_seq();
+    assert(page == PAGE_DRUMS && jam_playing && jam_mode == JAM_LIVE && !jam_locks);
+    tap_button(B_SEQ);
+    assert(page == PAGE_JAM && jam_pending == -2);
+    assert(jam_knobs[PULSE] == 32 && jam_knobs[ECHO] == 38 && jam_knobs[VARY] == 64);
+    ticks(PHRASE);
+    assert(jam_capture(0, NULL) == JAM_OK);
+    const JamTake *a = jam_take(0);
+    assert(a->bars[0].patch[KEYS] == 2 && a->bars[0].tone[KEYS] == 78);
+    for (int bar = 1; bar < 4; ++bar) {
+        const JamBar *state = &a->bars[bar];
+        assert(state->patch[KEYS] == 4 && state->tone[KEYS] == 48 && state->level[KEYS] == 78);
+        assert(state->level[BASS] == 95 && state->tone[BASS] == 60 && state->level[DRUMS] == 90);
+    }
+    unsigned replies[4] = {0};
+    unsigned open_hats = 0;
+    for (unsigned i = 0; i < a->count; ++i) {
+        const JamEvent *e = &a->events[i];
+        if (e->part == KEYS && e->note >= 72) {
+            assert(e->velocity == 90);
+            ++replies[e->tick / BAR];
+        }
+        if (e->tick >= BAR && e->part == DRUMS) {
+            assert(e->note != 42);
+            open_hats += e->note == 46;
+        }
+    }
+    assert(open_hats > 0);
+    assert(!replies[0] && replies[1] && replies[2] && replies[3]);
+
+    assert(jam_queue(0) == JAM_OK);
+    ticks(BAR);
+    tap_key(7);
+    assert(jam_locks == 1u << KEYS);
+    tap_button(B_HOME);
+    ticks(BAR);
+    jam_part_knob(KEY_SOUND, SOUND_SYNTH);
+    jam_part_knob(KEY_ANSWER, ANSWER_OFF);
+    ticks(PHRASE);
+    assert(jam_capture(1, NULL) == JAM_OK);
+    const JamTake *b = jam_take(1);
+    for (int bar = 0; bar < 4; ++bar)
+        assert(b->bars[bar].patch[KEYS] == a->bars[bar].patch[KEYS] &&
+               b->bars[bar].tone[KEYS] == a->bars[bar].tone[KEYS]);
+    unsigned j = 0;
+    for (unsigned i = 0; i < a->count; ++i) {
+        if (a->events[i].part != KEYS)
+            continue;
+        while (j < b->count && b->events[j].part != KEYS)
+            ++j;
+        assert(j < b->count && !memcmp(&a->events[i], &b->events[j++], sizeof(JamEvent)));
+    }
+    while (j < b->count)
+        assert(b->events[j++].part != KEYS);
+}
+
 static void verify_capture(int slot, unsigned begin) {
     const JamTake *t = jam_take(slot);
     unsigned count = 0;
@@ -353,6 +433,7 @@ int main(int argc, char **argv) {
         check_files();
         check_boundaries();
         check_phrase_hold();
+        check_part_pages();
         puts("PASS: panel capture, synth event log, bass lock, order, flash and USB round trips");
         return 0;
     }
