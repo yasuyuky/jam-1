@@ -31,14 +31,29 @@ export function midiFile(file) {
     const events = [];
     for (let i=0; i<count; i++,pos+=8) {
       events.push({tick:view.getUint16(pos,true), duration:view.getUint16(pos+2,true),
-        part:file[pos+4], note:file[pos+5], velocity:file[pos+6]});
+        part:file[pos+4], note:file[pos+5], velocity:file[pos+6],ping:file[pos+7]===1});
     }
     takes[slot] = {bars, events};
+  }
+  // In v2 the per-bar sound snapshots follow the editor recipe and end at the checksum.
+  if (file[4]>=2) {
+    const barBytes=file[4]>=4?26:22;
+    const present=takes.filter(Boolean);
+    let at=file.length-4-present.length*4*barBytes;
+    for(const take of present) {
+      take.pings=[];
+      take.lead=[];
+      for(let bar=0;bar<4;bar++,at+=barBytes) {
+        if(file[4]>=4) take.lead.push(file.slice(at+22,at+26));
+        take.pings.push({patch:file[at+3],level:file[at+5],echo:file[at+6]});
+      }
+    }
   }
   const order = file.slice(38,38+file[37]);
   if (!order.length) throw Error("Append a take to the playback order first.");
   const bpm = file[6], tempo = Math.round(60000000/bpm);
-  const parts = [[],[],[]], channels = [9,0,1], programs = [0,33,7,4,16,81];
+  const parts = [[],[],[]], channels = [9,0,1], programs = [0,33,7,4,16,81,34,38];
+  if(file[4]>=4) parts.push([]);
   const currentProgram = [null, null, null];
   const header = [{tick:0,priority:0,bytes:[255,81,3,...uint32(tempo).slice(1)]},
                   {tick:0,priority:1,bytes:[255,88,4,4,2,24,8]}];
@@ -55,7 +70,18 @@ export function midiFile(file) {
         }
         parts[p].push({tick,priority:1,bytes:[176+ch,7,take.bars[b*15+7+p]]});
       }
-      parts[2].push({tick:start+b*384,priority:1,bytes:[177,94,take.bars[b*15+3]]});
+      const tick=start+b*384;
+      parts[2].push({tick,priority:1,bytes:[177,94,take.bars[b*15+3]]});
+      if(take.lead?.length) {
+        const [patch,level,bright,echo]=take.lead[b];
+        parts[3].push({tick,priority:1,bytes:[195,programs[patch]]},
+          ...[[7,level],[74,bright],[94,echo]].map(([cc,v])=>({tick,priority:1,bytes:[179,cc,v]})));
+      }
+      if(take.pings) {
+        const ping=take.pings[b];
+        parts[2].push({tick,priority:1,bytes:[194,programs[ping.patch]]},
+          {tick,priority:1,bytes:[178,7,ping.level]}, {tick,priority:1,bytes:[178,94,ping.echo]});
+      }
     }
     for (const e of take.events) {
       const tick=start+e.tick;
@@ -63,13 +89,14 @@ export function midiFile(file) {
         if (e.note===3) parts[2].push({tick,priority:2,bytes:[177,94,e.velocity]});
         continue;
       }
-      const ch=channels[e.part];
-      parts[e.part].push({tick,priority:3,bytes:[144+ch,e.note,e.velocity]},
+      const part=e.part===4?3:e.part;
+      const ch=e.part===4?3:e.ping?2:channels[part];
+      parts[part].push({tick,priority:3,bytes:[144+ch,e.note,e.velocity]},
         {tick:tick+e.duration,priority:0,bytes:[128+ch,e.note,0]});
     }
   }
   const end = order.length*1536;
   const chunks = [track("JAM-1",header,end),
-    ...parts.map((events,p)=>track(["Drums","Bass","Keys"][p],events,end))];
-  return Uint8Array.from([...text.encode("MThd"),0,0,0,6,0,1,0,4,0,96,...chunks.flat()]);
+    ...parts.map((events,p)=>track(["Drums","Bass","Keys","Lead"][p],events,end))];
+  return Uint8Array.from([...text.encode("MThd"),0,0,0,6,0,1,0,chunks.length,0,96,...chunks.flat()]);
 }
