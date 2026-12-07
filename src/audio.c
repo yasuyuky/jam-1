@@ -202,6 +202,14 @@ void jam_render(int32_t *stereo, unsigned frames, unsigned gain) {
         increment[ch] = (target[ch]-mix_gain[ch]) / ramp;
         moving |= target[ch] != mix_gain[ch];
     }
+    if (moving) {
+        int sounding = lead_voice.envelope != 0;
+        for (int j=0; j<VOICES; ++j) sounding |= voices[j].envelope != 0;
+        if (!sounding) {
+            for (int ch=0; ch<MIX_CHANNELS; ++ch) mix_gain[ch] = target[ch];
+            moving = 0;
+        }
+    }
     for (unsigned i = 0; i < frames; ++i) {
         if (moving && i < ramp)
             for (int ch=0; ch<MIX_CHANNELS; ++ch)
@@ -215,6 +223,7 @@ void jam_render(int32_t *stereo, unsigned frames, unsigned gain) {
         }
         float dry = 0, keys = 0, pings = 0;
         for (int j = 0; j < VOICES; ++j) {
+            if (!voices[j].envelope) continue;
             float s = sample(&voices[j]) * mix_gain[voices[j].bus];
             if (voices[j].ping) pings += s;
             else if (voices[j].part == KEYS)

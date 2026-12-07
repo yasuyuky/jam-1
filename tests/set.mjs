@@ -555,3 +555,17 @@ test("mix faders scale MIDI channel volumes while preserving captured notes and 
   for(const k of knobs) reopened.jam_part_knob(k,127);
   assert.deepEqual(snapshot(reopened),dry);
 });
+
+test("a fully muted set starts silently from Live, a take or the order",()=>{
+  for(const mode of [-1,0,2]) {
+    const c=browserEngine();
+    assert.equal(load(c,reference),1);
+    for(const knob of [-1,0,1,2,3]) c.jam_part_knob(c.jam_page_control(18,knob),0);
+    if(mode===0) c.action(2,0);
+    assert.equal(c.action(mode===2?5:0,0),0);
+    for(let i=0;i<168;i++) {
+      c.render(256);
+      assert(new Int32Array(c.memory.buffer,c.audio_ptr(),512).every(sample=>sample===0));
+    }
+  }
+});
