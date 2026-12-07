@@ -6,7 +6,7 @@ const el=id=>document.getElementById(id);
 const moduleReady=WebAssembly.compileStreaming(fetch("jam.wasm"));
 let ctx,node,starting,port,io=false,seq=0,state=[0,0,0,-1,-2,-1,0,0,0,0,104,2,32,72,64,28];
 const pending=new Map();
-const errors=["OK","Four complete bars are needed.","Both take slots are full.","Too many events in this take.","Choose a recorded take first.","Stop playback first.","Invalid or unsupported set."];
+const errors=["OK","Four complete bars are needed.","Both take slots are full.","Too many events in this take.","Choose a recorded take first.","Stop playback first.","Invalid or unsupported set.","The selected parts are locked."];
 const partPages={
   chord:["Chord","Voicing","Chord tone"],pings:["Lead Phrase","Lead Mix","Pings","Ping Rhythm","Ping Tone"],
   bass:["Bass","Riff","Bass tone"],drums:["Kit","Kick","Snare","Open hat","Closed hat","Clap"]
@@ -84,6 +84,7 @@ function showControlPage() {
   harmony.page();
   const page=el("page").value, names=partPages[page];
   el("jamControls").hidden=page!=="jam";
+  el("grooveGenerate").hidden=page!=="jam";
   el("partControls").hidden=!names;
   el("subpageField").hidden=!names;
   el("subpage").replaceChildren();
@@ -269,6 +270,14 @@ function run(fn,output="feedback") {
 async function action(cmd,value=-1) { await request("action",cmd,value); }
 function button(id,fn,output) { el(id).onclick=()=>run(fn,output); }
 button("play",async()=>{await action(0);el("feedback").textContent=state[0]?"Playing.":"Stopped.";});
+for(const [id,band] of [["rollLead",false],["rollBand",true]]) {
+  button(id,async()=>{
+    await action(6,Number(band));
+    const what=band?"Band variation":"Lead riff";
+    el("feedback").textContent=state[3]!==-1 || state[4]>=0 ? what+" ready for Live."
+      : state[0] ? what+" starts at bar "+(state[1]+1)+"." : what+" ready. Press Play.";
+  });
+}
 async function capture(slot) {
   const take=await request("capture",slot);
   const label=take.slot===0?"A":"B";

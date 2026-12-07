@@ -42,6 +42,8 @@ int action(int cmd, int arg) {
             return JAM_EMPTY;
         jam_start(JAM_SET);
         return JAM_OK;
+    case 6:
+        return jam_groove_generate(arg,0);
     }
     return JAM_INVALID;
 }
