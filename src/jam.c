@@ -186,14 +186,71 @@ void jam_drum_step(int lane, int step, int release) {
     jam_unguard(flags);
 }
 
+static void roll_drums(int lane) {
+    for (int i=0; i<LANES; ++i)
+        if (lane < 0 || lane == i) ++jam_set.lane_seed[i];
+}
+
+static void roll_lead(int ending_only) {
+    if (!ending_only) ++jam_set.opening;
+    ++jam_set.ending;
+    if (!ending_only || jam_set.version < 4) jam_require_version(RIFF_CYCLE_VERSION);
+}
+
 void jam_drum_generate(int lane) {
     if (lane < -1 || lane >= LANES) return;
     uint32_t flags = jam_guard();
-    for (int i=0; i<LANES; ++i)
-        if (lane < 0 || lane == i) ++jam_set.lane_seed[i];
+    roll_drums(lane);
     jam_require_version(2);
     jam_dirty |= 4;
     jam_unguard(flags);
+}
+
+void jam_lead_generate(int ending_only) {
+    uint32_t flags = jam_guard();
+    roll_lead(ending_only);
+    jam_dirty |= 4;
+    jam_unguard(flags);
+}
+
+void jam_generate(int progression) {
+    uint32_t flags = jam_guard();
+    if (progression) jam_walk_progression(&jam_set.harmony);
+    else {
+        ++jam_set.harmony.melody;
+        if (!(jam_locks & (1u<<LEAD))) roll_lead(0);
+    }
+    jam_require_version(2);
+    jam_dirty |= 4;
+    jam_unguard(flags);
+}
+
+int jam_groove_generate(int band, int *start_bar) {
+    const unsigned pitched = (1u<<BASS) | (1u<<KEYS);
+    const unsigned lead = 1u<<LEAD;
+    const unsigned target = band ? (1u<<DRUMS) | pitched | lead : lead;
+    uint32_t flags = jam_guard();
+    unsigned unlocked = target & ~jam_locks;
+    if (!unlocked) {
+        jam_unguard(flags);
+        return JAM_LOCKED;
+    }
+    if (unlocked & lead) {
+        roll_lead(0);
+        if (!band) jam_set.parts[LEAD_ON] = 1;
+    }
+    if (unlocked & (1u<<DRUMS)) roll_drums(-1);
+    if (unlocked & (1u<<KEYS)) jam_walk_progression(&jam_set.harmony);
+    if (unlocked & pitched) ++jam_set.harmony.melody;
+    jam_require_version(2);
+    jam_dirty |= 4;
+    /* Cue bar one on the running clock. A queued take keeps its downbeat. */
+    if (jam_playing && jam_mode == JAM_LIVE && jam_pending == NO_QUEUE)
+        jam_queue(JAM_LIVE);
+    if (start_bar)
+        *start_bar = jam_mode != JAM_LIVE || jam_pending >= 0 ? -1 : jam_playing ? (int)jam_bar+1 : 0;
+    jam_unguard(flags);
+    return JAM_OK;
 }
 
 static void plot_event(JamEvent e, int step) {

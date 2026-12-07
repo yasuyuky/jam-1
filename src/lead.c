@@ -277,13 +277,4 @@ void jam_lead_plan(JamLeadPhrase *phrase, const JamSet *set, const JamTake *keys
     else develop_phrase(phrase,set,keys,variation);
 }
 
-void jam_lead_generate(int ending_only) {
-    uint32_t flags = jam_guard();
-    if (!ending_only) ++jam_set.opening;
-    ++jam_set.ending;
-    if (!ending_only || jam_set.version != 4) jam_require_version(RIFF_VERSION);
-    jam_dirty |= 4;
-    jam_unguard(flags);
-}
-
 void jam_lead_toggle(void) { jam_part_knob(LEAD_ON,!jam_lead_enabled()); }

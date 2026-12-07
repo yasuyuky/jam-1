@@ -37,7 +37,7 @@ enum {
     RIFF_VERSION = 5, MOTIF_VERSION = 6, RIFF_CYCLE_VERSION = 7,
     MAX_FILE = 9000
 };
-enum { JAM_OK, JAM_WAIT, JAM_FULL, JAM_OVERFLOW, JAM_EMPTY, JAM_BUSY, JAM_INVALID };
+enum { JAM_OK, JAM_WAIT, JAM_FULL, JAM_OVERFLOW, JAM_EMPTY, JAM_BUSY, JAM_INVALID, JAM_LOCKED };
 #ifdef JAM_DEVICE
 #define JAM_POOL __attribute__((section(".pool")))
 #else
@@ -110,7 +110,10 @@ JamChord jam_resolve(const JamHarmony *h, int tonic, int slot);
 int jam_chord_interval(JamChord chord, int voice);
 int jam_global_value(int control, int slot);
 void jam_global_edit(int control, int slot, int value);
+void jam_walk_progression(JamHarmony *h);
 void jam_generate(int progression);
+/* Start bar of the new recipe, 0 for stopped Live, -1 on return to Live. */
+int jam_groove_generate(int band, int *start_bar);
 typedef struct {
     JamEvent notes[12]; /* Two four-note statements, an echo and a three-note cadence. */
     uint8_t count;

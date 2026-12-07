@@ -168,28 +168,14 @@ void jam_global_edit(int control, int slot, int value) {
     jam_unguard(guard);
 }
 
-void jam_generate(int progression) {
-    uint32_t guard = jam_guard();
-    JamHarmony *h = &jam_set.harmony;
-    if (progression) {
-        unsigned state = ++h->walk;
-        for (int i = 0; i < 4; ++i) {
-            JamSlot *s = &h->slots[i];
-            if (s->type != GENERATED)
-                continue;
-            state = state * 1664525u + 1013904223u;
-            unsigned choice = state >> 25;
-            s->degree = (choice % 4 == 0 && s->degree != 0) ? 0 : (s->degree + 1 + choice % 3) % jam_scale_size(jam_scale_mask(h));
-        }
-    } else {
-        ++h->melody;
-        if (!(jam_locks & (1u<<LEAD))) {
-            ++jam_set.opening;
-            ++jam_set.ending;
-            jam_require_version(RIFF_VERSION);
-        }
+void jam_walk_progression(JamHarmony *h) {
+    unsigned state = ++h->walk;
+    for (int i = 0; i < 4; ++i) {
+        JamSlot *s = &h->slots[i];
+        if (s->type != GENERATED)
+            continue;
+        state = state * 1664525u + 1013904223u;
+        unsigned choice = state >> 25;
+        s->degree = (choice % 4 == 0 && s->degree != 0) ? 0 : (s->degree + 1 + choice % 3) % jam_scale_size(jam_scale_mask(h));
     }
-    jam_require_version(2);
-    jam_dirty |= 4;
-    jam_unguard(guard);
 }
