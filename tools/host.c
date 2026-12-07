@@ -537,6 +537,7 @@ static void check_lead(void) {
     tap_button(B_ARP);
     assert(part_editor == LD_PHRASE && !jam_lead_enabled());
     tap_key(white[0]);
+    jam_set.version = MOTIF_VERSION;
     jam_global_edit(G_ROOT,0,0);
     jam_global_edit(G_SCALE,0,RYUKYU_SCALE);
     jam_global_edit(G_SLOT_TYPE,2,HOLD);
@@ -631,6 +632,109 @@ static void check_lead(void) {
         octaves |= 1u<<(transposed.notes[i].note/12);
     }
     assert(octaves & (octaves-1));
+}
+
+static void check_motif_variations(void) {
+    jam_init();
+    jam_lead_toggle();
+    jam_set.version = MOTIF_VERSION;
+    unsigned entries=0, counts=0;
+    for (int scale=0; scale<SCALE_COUNT; ++scale) {
+        jam_global_edit(G_SCALE,0,scale);
+        if (scale==CUSTOM_SCALE) jam_set.harmony.custom_mask=1;
+        unsigned mask=jam_edit_mask();
+        for (unsigned seed=0; seed<64; ++seed) {
+            jam_set.opening=seed;
+            jam_part_knob(LEAD_LEAP,seed&1 ? 0 : 127);
+            jam_part_knob(LEAD_RANGE,1+seed%3);
+            jam_part_knob(LEAD_REST,seed%3 == 0 ? 0 : seed%3 == 1 ? 64 : 127);
+            jam_part_knob(LEAD_LENGTH,seed&2 ? 127 : 1);
+            JamLeadPhrase initial;
+            jam_set.ending=0;
+            jam_lead_plan(&initial,&jam_set,NULL,0);
+            int opening=0;
+            while (opening<initial.count && initial.notes[opening].tick<2*BAR) ++opening;
+            if (seed%5==2 && jam_scale_size(mask)>=3) {
+                assert(initial.notes[0].tick==BAR-48 && initial.notes[1].tick==BAR);
+                assert(initial.notes[0].note<initial.notes[1].note && initial.notes[1].note>initial.notes[2].note);
+            }
+            entries |= 1u << (initial.notes[0].tick/24);
+            for (int ending=0; ending<8; ++ending) {
+                JamLeadPhrase answer;
+                jam_set.ending=ending;
+                jam_lead_plan(&answer,&jam_set,NULL,0);
+                assert(answer.count>opening && answer.count<=sizeof answer.notes/sizeof answer.notes[0]);
+                assert(!memcmp(initial.notes,answer.notes,opening*sizeof(JamEvent)));
+                assert(answer.notes[opening].tick>=2*BAR);
+                counts |= 1u<<answer.count;
+                for (int j=0; j<answer.count; ++j) {
+                    JamEvent e=answer.notes[j];
+                    int interval=e.note-60-jam_set.root;
+                    assert(interval>=0 && interval<=12*jam_part_value(LEAD_RANGE));
+                    assert(mask & (1u<<(interval%12)));
+                    int next=j+1<answer.count ? answer.notes[j+1].tick : PHRASE;
+                    assert(e.length && e.tick+e.length<=next && e.tick%48==0);
+                }
+            }
+        }
+    }
+    assert((entries & 1) && (entries & (1u<<14)));
+    assert((counts & (1u<<6)) && (counts & (1u<<12)));
+}
+
+static void check_riff_cycle(void) {
+    jam_init();
+    jam_lead_toggle();
+    for (int scale=0; scale<SCALE_COUNT; ++scale) {
+        jam_global_edit(G_SCALE,0,scale);
+        for (int seed=0; seed<60; ++seed) {
+            if (scale==CUSTOM_SCALE) jam_set.harmony.custom_mask=seed&2 ? 0x201 : 1;
+            jam_lead_generate(0);
+            jam_part_knob(LEAD_RANGE,1+seed%3);
+            jam_part_knob(LEAD_LENGTH,seed&1 ? 1 : 127);
+            jam_part_knob(LEAD_LEAP,seed&2 ? 0 : 127);
+            jam_part_knob(LEAD_REST,seed%3==0 ? 0 : seed%3==1 ? 64 : 127);
+            JamLeadPhrase first;
+            jam_lead_plan(&first,&jam_set,NULL,0);
+            int reply=0;
+            while (reply<first.count && first.notes[reply].tick<2*BAR) ++reply;
+            for (unsigned stage=0; stage<4; ++stage) {
+                JamLeadPhrase p;
+                jam_lead_plan(&p,&jam_set,NULL,stage);
+                assert(p.count>reply+2 && p.count<=12);
+                assert(!memcmp(p.notes,first.notes,reply*sizeof(JamEvent)));
+                for (int i=0; i<2; ++i) {
+                    assert(p.notes[reply+i].note==p.notes[i].note);
+                    assert(p.notes[reply+i].velocity==p.notes[i].velocity);
+                    assert(p.notes[reply+i].tick-p.notes[reply].tick==p.notes[i].tick-p.notes[0].tick);
+                }
+                JamEvent end=p.notes[p.count-1], base=first.notes[first.count-1];
+                if (stage<3 && jam_scale_size(jam_edit_mask())>1)
+                    assert((end.note-jam_set.root)%12!=0);
+                if (stage==1) {
+                    assert(p.count==first.count && end.length>base.length);
+                    end.length=base.length;
+                    assert(!memcmp(&base,&end,sizeof end));
+                    assert(!memcmp(p.notes,first.notes,(p.count-1)*sizeof end));
+                }
+                if (stage==2) assert(end.tick==3*BAR-48 && end.tick+end.length>3*BAR);
+                if (stage==3) {
+                    assert(end.note>base.note && (end.note-jam_set.root)%12==0);
+                    if (scale==RYUKYU_SCALE) {
+                        assert(p.notes[p.count-3].note==end.note-5 && p.notes[p.count-2].note==end.note-1);
+                    }
+                }
+                for (int i=0; i<p.count; ++i) {
+                    JamEvent e=p.notes[i];
+                    int offset=e.note-60-jam_set.root;
+                    int next=i+1<p.count ? p.notes[i+1].tick : PHRASE;
+                    assert(offset>=0 && offset<=12*jam_part_value(LEAD_RANGE));
+                    assert(jam_edit_mask() & (1u<<(offset%12)));
+                    assert(e.length && e.tick%48==0 && e.tick+e.length<=next);
+                }
+            }
+        }
+    }
 }
 
 static void check_navigation(void) {
@@ -743,7 +847,7 @@ static void check_files(void) {
         assert((unsigned)jam_encode(disk, sizeof disk) == n);
         assert(!memcmp(disk, attempt == 2 ? changed : original, n));
     }
-    disk[4] = RIFF_VERSION+1;
+    disk[4] = RIFF_CYCLE_VERSION+1;
     JamSet temp;
     assert(!jam_decode(disk, n, &temp));
     jam_start(JAM_SET);
@@ -869,6 +973,8 @@ int main(int argc, char **argv) {
         check_custom_scale();
         check_ryukyu();
         check_lead();
+        check_motif_variations();
+        check_riff_cycle();
         check_borrowed_bass();
         check_drum_editor();
         assert(hat_tail(0) * 10 < hat_tail(1));

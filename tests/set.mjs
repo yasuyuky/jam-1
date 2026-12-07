@@ -298,7 +298,7 @@ test("MIDI expands the order into three instrument tracks on a 96 PPQ clock",()=
   }
 });
 
-test("v5 recalls a locked Lead with its own sound, notes and MIDI channel",()=>{
+test("v7 recalls a locked Lead with its own sound, notes and MIDI channel",()=>{
   const c=browserEngine();
   const phrasePage=3, mixPage=4;
   c.jam_lead_toggle();
@@ -324,7 +324,7 @@ test("v5 recalls a locked Lead with its own sound, notes and MIDI channel",()=>{
   c.action(4,0);
   c.action(4,1);
   const file=snapshot(c);
-  assert.equal(file[4],5);
+  assert.equal(file[4],7);
   const restored=browserEngine();
   assert.equal(load(restored,file),1);
   assert.deepEqual(snapshot(restored),file);
@@ -342,11 +342,14 @@ test("v5 recalls a locked Lead with its own sound, notes and MIDI channel",()=>{
   assert(Buffer.from(midi).includes(Buffer.from([179,94,51])));
 });
 
-test("Ryukyu keeps its riff and returns to C over G, with v4 recall until a whole reroll",()=>{
+test("saved v6 and v4 Ryukyu phrases retain their sound until a whole reroll",()=>{
   const c=browserEngine();
   c.jam_global_edit(1,0,0);
   c.jam_global_edit(2,0,10);
   c.jam_lead_toggle();
+  const v6=snapshot(c);
+  v6[4]=6;
+  assert.equal(load(c,checksum(v6)),1);
   const contour=()=>Array.from(new Uint8Array(c.memory.buffer,c.jam_lead_view(),64));
   const first=contour();
   assert.deepEqual([0,6,10,32,38,44,48,50].map(i=>first[i]),[64,65,67,64,65,67,71,72]);
@@ -357,6 +360,11 @@ test("Ryukyu keeps its riff and returns to C over G, with v4 recall until a whol
   assert.deepEqual(borrowed.slice(44),first.slice(44));
   c.jam_global_edit(5,2,7);
   const legacy=snapshot(c);
+  c.jam_lead_generate(1);
+  assert.equal(snapshot(c)[4],6);
+  assert.deepEqual(contour().slice(0,32),first.slice(0,32));
+  c.jam_generate(0);
+  assert.equal(snapshot(c)[4],7);
   legacy[4]=4;
   assert.equal(load(c,checksum(legacy)),1);
   const old=contour();
@@ -366,7 +374,63 @@ test("Ryukyu keeps its riff and returns to C over G, with v4 recall until a whol
   assert.deepEqual(contour().slice(0,32),old.slice(0,32));
   c.jam_lead_generate(0);
   const next=snapshot(c),riff=contour();
-  assert.equal(next[4],5);
+  assert.equal(next[4],7);
   assert.equal(load(c,next),1);
   assert.deepEqual(contour(),riff);
+});
+
+test("a saved v5 riff retains its timing through mix edits and ending edits",()=>{
+  const c=browserEngine();
+  c.jam_lead_toggle();
+  c.jam_lead_generate(0);
+  c.jam_lead_generate(1);
+  const v5=snapshot(c);
+  v5[4]=5;
+  assert.equal(load(c,checksum(v5)),1);
+  const contour=()=>Array.from(new Uint8Array(c.memory.buffer,c.jam_lead_view(),64));
+  const original=contour();
+  const edges=original.flatMap((n,i)=>n && n!==original[i-1]?[[i,n]]:[]);
+  assert.deepEqual(edges,[[0,69],[6,69],[34,69],[40,69],[42,71],[48,71],[52,72],[54,74]]);
+  c.jam_part_knob(c.jam_page_control(4,0),87);
+  c.jam_lead_generate(1);
+  assert.deepEqual(contour().slice(0,32),original.slice(0,32));
+  assert.equal(snapshot(c)[4],5);
+  c.jam_lead_generate(0);
+  assert.equal(snapshot(c)[4],7);
+});
+
+test("live Lead develops over four passes, holds its current ending and restarts a new riff",()=>{
+  const c=browserEngine();
+  c.jam_lead_toggle();
+  c.jam_global_edit(1,0,0);
+  c.jam_global_edit(2,0,10);
+  const contour=()=>new Uint8Array(c.memory.buffer,c.jam_lead_view(),64).slice();
+  const opening=contour();
+  function atBar(bar) {
+    while(c.status(1)<bar) c.render(256);
+    return contour();
+  }
+  c.action(0,0);
+  assert.deepEqual(atBar(1),opening);
+  const sustained=atBar(5);
+  assert.notDeepEqual(sustained,opening);
+  c.jam_knob(2,0);
+  assert.deepEqual(atBar(9),sustained);
+  c.jam_knob(2,64);
+  const pickup=atBar(13), peak=atBar(17);
+  assert.equal(pickup[46],pickup[48]);
+  assert(pickup[46]>0);
+  assert.equal(peak.filter(Boolean).at(-1),72);
+  assert.deepEqual(atBar(21),opening);
+  assert.deepEqual(atBar(25),sustained);
+  for (const p of [sustained,pickup,peak]) assert.deepEqual(p.slice(0,32),opening.slice(0,32));
+  c.jam_lead_generate(0);
+  const fresh=atBar(29);
+  c.action(0,0);
+  assert.deepEqual(fresh,contour());
+  c.jam_knob(2,32);
+  c.action(0,0);
+  assert.deepEqual(atBar(1),fresh);
+  assert.deepEqual(atBar(5),fresh);
+  assert.notDeepEqual(atBar(9),fresh);
 });
