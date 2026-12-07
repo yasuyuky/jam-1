@@ -24,10 +24,10 @@ let ctx,node,starting,port,io=false,seq=0,state=[0,0,0,-1,-2,-1,0,0,0,0,104,2,32
 const pending=new Map();
 const errors=["OK","Four complete bars are needed.","Both take slots are full.","Too many events in this take.","Choose a recorded take first.","Stop playback first.","Invalid or unsupported set.","The selected parts are locked."];
 const partPages={
-  chord:["Chord","Voicing","Chord tone"],pings:["Lead Phrase","Lead Mix","Pings","Ping Rhythm","Ping Tone","Lead Timing"],
+  mixer:["Global Mixer"],chord:["Chord","Voicing","Chord tone"],pings:["Lead Phrase","Lead Mix","Pings","Ping Rhythm","Ping Tone","Lead Timing"],
   bass:["Bass","Riff","Bass tone"],drums:["Kit","Kick","Snare","Open hat","Closed hat","Clap"]
 };
-const pageStarts={chord:0,pings:3,bass:8,drums:11};
+const pageStarts={mixer:18,chord:0,pings:3,bass:8,drums:11};
 let schema,partValues=[],visual,endingEdit=false;
 function cstring(c,p) {
   const bytes=new Uint8Array(c.memory.buffer,p);
@@ -69,7 +69,8 @@ function buildPartPage() {
   el("partControls").replaceChildren();
   if(!schema || !partPages[el("page").value]) return;
   const c=schema, page=editorIndex();
-  for(let knob=-1;knob<4;knob++) {
+  const knobs=el("page").value==="mixer"?[0,1,2,3,-1]:[-1,0,1,2,3];
+  for(const knob of knobs) {
     const i=c.jam_page_control(page,knob);
     if(i<0) continue;
     const name=cstring(c,c.jam_control_name(i));
@@ -103,7 +104,7 @@ function showControlPage() {
   el("jamControls").hidden=page!=="jam";
   el("grooveGenerate").hidden=page!=="jam";
   el("partControls").hidden=!names;
-  el("subpageField").hidden=!names;
+  el("subpageField").hidden=!names || names.length===1;
   el("subpage").replaceChildren();
   if(names) names.forEach((name,i)=>el("subpage").add(new Option(name,i)));
   changeSubpage();
@@ -160,7 +161,7 @@ function drawPerformance() {
   const step=state[0]?Math.floor(state[2]/24):-1;
   const page=el("page").value;
   el("kitStatus").hidden=page!=="drums" || Number(el("subpage").value)!==0 || !visual.customKit;
-  el("partTiming").hidden=!partPages[page] || state[3]===-1;
+  el("partTiming").hidden=!partPages[page] || page==="mixer" || state[3]===-1;
   if(el("page").value==="drums")
     drumCells.forEach((row,l)=>row.forEach((cell,i)=>{
       const [heard,preview,pins,hits]=visual.drums[l],bit=1<<i;
