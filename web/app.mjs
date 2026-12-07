@@ -3,6 +3,22 @@ import {harmonyEditor,performanceView} from "./harmony.mjs";
 import {connect} from "./usb.mjs";
 
 const el=id=>document.getElementById(id);
+// Keep ordinary page scrolling until the player focuses a numeric control.
+let wheelKnob, wheelDirection, wheelTime;
+document.addEventListener("wheel",event=>{
+  const input=event.target;
+  if(event.ctrlKey || input!==document.activeElement || input.type!=="range" || !event.deltaY) return;
+  event.preventDefault();
+  const direction=Math.sign(-event.deltaY), elapsed=event.timeStamp-wheelTime;
+  const continuing=wheelKnob===input && wheelDirection===direction && input.max-input.min>=32;
+  const steps=continuing && elapsed<=45?4:continuing && elapsed<=100?2:1;
+  wheelKnob=input;
+  wheelDirection=direction;
+  wheelTime=event.timeStamp;
+  input.stepUp(steps*direction);
+  input.dispatchEvent(new Event("input",{bubbles:true}));
+},{passive:false});
+document.addEventListener("focusout",()=>{wheelKnob=null;});
 const moduleReady=WebAssembly.compileStreaming(fetch("jam.wasm"));
 let ctx,node,starting,port,io=false,seq=0,state=[0,0,0,-1,-2,-1,0,0,0,0,104,2,32,72,64,28];
 const pending=new Map();
