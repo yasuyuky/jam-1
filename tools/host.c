@@ -1028,6 +1028,8 @@ int main(int argc, char **argv) {
         assert(hat_tail(0) * 10 < hat_tail(1));
         for (int patch = 2; patch <= 5; ++patch)
             assert(keys_brightness(patch, 127) > keys_brightness(patch, 0));
+        for (int patch = PATCH_BELL; patch <= PATCH_MALLET; ++patch)
+            assert(keys_brightness(patch, 127) > keys_brightness(patch, 0));
         puts("PASS: panel capture, synth event log, bass lock, order, flash and USB round trips");
         return 0;
     }

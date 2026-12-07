@@ -35,7 +35,7 @@ typedef struct {
     uint8_t initial, min, max;
 } Control;
 static const Control controls[LANE_BASE] = {
-    [KEY_SOUND] = {"Sound", 0, 0, 4},         [KEY_TONE] = {"Bright", 78, 0, 127},
+    [KEY_SOUND] = {"Sound", 0, 0, SOUND_MALLET},         [KEY_TONE] = {"Bright", 78, 0, 127},
     [KEY_ANSWER] = {"Answer", 1, 0, 3},       [KEY_ECHO] = {"Echo", 28, 0, 127},
     [KEY_LEVEL] = {"Level", 88, 0, 127},      [PING_VELOCITY] = {"Accent", 82, 1, 127},
     [BASS_LEVEL] = {"Level", 104, 0, 127},    [BASS_TONE] = {"Tone", 55, 0, 127},
@@ -44,7 +44,7 @@ static const Control controls[LANE_BASE] = {
     [CH_INV] = {"Invert", 0, 0, 3},           [CH_SPREAD] = {"Spread", 0, 0, 2},
     [CH_REGISTER] = {"Octave", 1, 0, 2},      [CH_VOICES] = {"Voices", 4, 1, 4},
     [CH_ATTACK] = {"Attack", 0, 0, 127},      [CH_RELEASE] = {"Release", 0, 0, 127},
-    [PING_SOUND] = {"Sound", 0, 0, 4},        [PING_LEVEL] = {"Level", 88, 0, 127},
+    [PING_SOUND] = {"Sound", 0, 0, SOUND_MALLET},        [PING_LEVEL] = {"Level", 88, 0, 127},
     [PING_ECHO] = {"Echo", 28, 0, 127},       [PING_DIV] = {"Division", 1, 0, 2},
     [PING_GATE] = {"Gate", 28, 1, 96},        [PING_OCT] = {"Octave", 1, 0, 2},
     [PING_VAR] = {"Vary", 0, 0, 127},         [PING_TONE] = {"Bright", 78, 0, 127},
@@ -65,7 +65,7 @@ static const Control *control_at(int k) {
     static const Control lead[] = {
         {"Range",1,1,3}, {"Leap",48,0,127}, {"Length",76,1,127}, {"Rest",80,0,127},
         {"Level",96,0,127}, {"Bright",88,0,127}, {"Register",1,0,2}, {"Echo",24,0,127},
-        {"Sound",4,1,4}, {"Lead",0,0,1}
+        {"Sound",4,1,SOUND_MALLET}, {"Lead",0,0,1}
     };
     if (k >= LEAD_RANGE) return &lead[k - LEAD_RANGE];
     return k < LANE_BASE ? &controls[k] : &lane_controls[(k - LANE_BASE) % L_PARAMS];
@@ -75,7 +75,7 @@ int jam_part_max(int k) { return (unsigned)k < PART_CONTROLS ? control_at(k)->ma
 int jam_control_min(int k) { return (unsigned)k < PART_CONTROLS ? control_at(k)->min : 0; }
 
 const char *jam_control_choice(int k, int v) {
-    static const char *const keys[] = {"Auto", "Clav", "EP", "Organ", "Synth"};
+    static const char *const keys[] = {"Auto", "Clav", "EP", "Organ", "Synth", "Bell", "Reed", "Mallet"};
     static const char *const bass[] = {"Finger", "Pick", "Sub"};
     static const char *const kit[] = {"Studio", "Deep", "Tight", "Dust"};
     static const char *const answers[] = {"Off", "Auto", "More", "Most"};

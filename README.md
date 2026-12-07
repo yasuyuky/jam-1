@@ -38,7 +38,7 @@ The Mac workflow has been tested in Chrome on both an emulated and a physical FM
 | LFO | Bass → Riff → Tone | Bass instrument |
 | SEQ | Kit → Kick → Snare → Open Hat → Closed Hat → Clap | Whole kit or the selected voice |
 
-Entering a part opens its first page. Read the four knob faces left to right for K1–K4. On a drum lane they control density, accent, variation and level. Selecting a whole kit loads all five voices. Chord and Pings have independent sounds and envelopes and share the Keys take lock.
+Entering a part opens its first page. Read the four knob faces left to right for K1–K4. On a drum lane they control density, accent, variation and level. Turn ALGORITHM to audition sounds. Chord, Pings and Lead offer Clav, EP, Organ, Synth, Bell, Reed and Mallet. Selecting a whole kit loads all five voices. Chord and Pings have independent sounds and envelopes and share the Keys take lock.
 
 | Control | Live editors | Set |
 | --- | --- | --- |

@@ -5,6 +5,9 @@
  * settings and the actual chord heard in each captured bar. v3 uses the
  * two spare header bytes after the order for the custom interval mask. */
 enum { HARMONY_BYTES = offsetof(JamHarmony, custom_mask), HEADER = 72, META = 15, EVENT = 8, OLD_BAR = offsetof(JamBar, lead) };
+static int keys_patch(int patch, int version) {
+    return (patch >= 2 && patch <= 5) || (version >= 2 && patch >= PATCH_BELL && patch <= PATCH_MALLET);
+}
 static int valid_chord(JamChord chord, int max_quality) {
     return chord.root < 12 && chord.quality <= max_quality && chord.extension <= THIRTEENTH &&
            (chord.quality < FIFTH_CHORD || chord.extension == TRIAD);
@@ -162,8 +165,8 @@ int jam_decode(const uint8_t *p, unsigned size, JamSet *out) {
             bar->ping_tone = bar->tone[KEYS];
             bar->ping_level = bar->level[KEYS];
             bar->ping_echo = bar->knobs[ECHO];
-            if (bar->patch[DRUMS] != 0 || (bar->patch[BASS] != 1 && (out->version == 1 || bar->patch[BASS] < 6 || bar->patch[BASS] > 7)) || bar->patch[KEYS] < 2 ||
-                bar->patch[KEYS] > 5 || bar->chord > 1 || bar->riff_bar > 1)
+            if (bar->patch[DRUMS] != 0 || (bar->patch[BASS] != 1 && (out->version == 1 || bar->patch[BASS] < 6 || bar->patch[BASS] > 7)) ||
+                !keys_patch(bar->patch[KEYS], out->version) || bar->chord > 1 || bar->riff_bar > 1)
                 return 0;
         }
         for (int b = 0; b < 4; ++b)
@@ -233,8 +236,8 @@ int jam_decode(const uint8_t *p, unsigned size, JamSet *out) {
                 if (p[off] > 127) return 0;
                 dst[i] = p[off++];
             }
-            if (!valid_chord(bar->harmony, max_quality) || bar->ping_patch < 2 || bar->ping_patch > 5 ||
-                bar->key_root > 11 || bar->scale > max_scale || bar->legacy_drums > 1 || bar->lead.patch > 5 || bar->lead.patch == 1) return 0;
+            if (!valid_chord(bar->harmony, max_quality) || !keys_patch(bar->ping_patch, out->version) ||
+                bar->key_root > 11 || bar->scale > max_scale || bar->legacy_drums > 1 || (bar->lead.patch && !keys_patch(bar->lead.patch, out->version))) return 0;
             for (int i=0; i<LANES; ++i) if (bar->kit[i] > 3) return 0;
         }
     }

@@ -86,7 +86,9 @@ void jam_note(const JamEvent *e, const JamBar *bar) {
                  .gate = (unsigned)e->length * RATE * 60u / (jam_tempo * JAM_PPQ),
                  .envelope = e->velocity * level / (127.0f * 127.0f)};
     v->decay = v->patch == 4 ? 0.999995f : v->part == BASS ? 0.99988f : 0.9998f;
-    if (lead) v->decay = 0.999995f;
+    if (lead || v->patch == PATCH_REED) v->decay = 0.999995f;
+    if (v->patch == PATCH_BELL) v->decay = 0.99993f;
+    if (v->patch == PATCH_MALLET) v->decay = 0.99970f;
     if (e->part == BASS)
         v->color *= (64 + bar->bass_bright) / 128.0f;
     if (e->part == DRUMS) {
@@ -146,6 +148,15 @@ static float sample(Voice *v) {
                 break;
             case 4:
                 s = 0.14f * s + 0.09f * v->brightness * harmonic + 0.07f * v->brightness * wave(3 * p);
+                break;
+            case PATCH_BELL:
+                s = 0.24f * wave(1+p+0.23f*v->brightness*v->envelope*wave(7*p));
+                break;
+            case PATCH_REED:
+                s = 0.19f*s + v->brightness*(0.09f*wave(3*p) + 0.035f*wave(7*p));
+                break;
+            case PATCH_MALLET:
+                s = 0.25f*s + 0.14f*v->brightness*v->envelope*wave(4*p);
                 break;
             default:
                 s = 0.14f * s + 0.13f * v->brightness * (2 * p - 1);

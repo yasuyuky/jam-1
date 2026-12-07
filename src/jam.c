@@ -493,18 +493,17 @@ static void bar_start(int cut) {
                        .riff_bar = phrase_bar % 2};
     for (int k = 0; k < 4; ++k)
         current.knobs[k] = applied[k];
-    current.patch[KEYS] = applied[PULSE] >= 80 ? 5 : style == 2 ? 4 : applied[ENERGY] < 50 ? 3 : 2;
-    if (jam_set.parts[KEY_SOUND] != SOUND_AUTO)
-        current.patch[KEYS] = jam_set.parts[KEY_SOUND] + 1;
+    static const uint8_t keys_patch[] = {0, 2, 3, 4, 5, PATCH_BELL, PATCH_REED, PATCH_MALLET};
+    int auto_patch = applied[PULSE] >= 80 ? 5 : style == 2 ? 4 : applied[ENERGY] < 50 ? 3 : 2;
+    current.patch[KEYS] = live_parts[KEY_SOUND] ? keys_patch[live_parts[KEY_SOUND]] : auto_patch;
     int bass_sound = live_parts[BASS_SOUND];
     current.patch[BASS] = bass_sound ? 5 + bass_sound : 1;
     current.bass_bright = live_parts[BASS_BRIGHT];
-    current.lead = (JamLeadSound){live_parts[LEAD_SOUND]+1,live_parts[LEAD_LEVEL],
-                                     live_parts[LEAD_BRIGHT],live_parts[LEAD_ECHO]};
+    current.lead = (JamLeadSound){keys_patch[live_parts[LEAD_SOUND]],live_parts[LEAD_LEVEL],
+                                  live_parts[LEAD_BRIGHT],live_parts[LEAD_ECHO]};
     current.key_root = live_root;
     current.scale = live_harmony.scale;
-    current.ping_patch = live_parts[PING_SOUND] ? live_parts[PING_SOUND]+1
-                        : applied[PULSE] >= 80 ? 5 : style == 2 ? 4 : applied[ENERGY] < 50 ? 3 : 2;
+    current.ping_patch = live_parts[PING_SOUND] ? keys_patch[live_parts[PING_SOUND]] : auto_patch;
     current.ping_tone = live_parts[PING_TONE];
     current.ping_level = live_parts[PING_LEVEL];
     current.ping_echo = live_parts[PING_ECHO];
