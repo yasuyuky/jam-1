@@ -244,7 +244,7 @@ static void check_ryukyu(void) {
     jam_init();
     ui_init();
     tap_button(B_HOME);
-    enc_acc[EN_K3] = RYUKYU_SCALE - DORIAN_SCALE;
+    enc_acc[EN_K3] = SCALE_COUNT - 2 - DORIAN_SCALE;
     ui_input_only();
     tap_key(0); /* F3 transposes the preset to F. */
     assert(jam_global_value(G_SCALE, 0) == RYUKYU_SCALE && jam_set.root == 5);
@@ -269,7 +269,13 @@ static void check_custom_scale(void) {
     jam_init();
     ui_init();
     tap_button(B_HOME);
-    enc_acc[EN_K3] = CUSTOM_SCALE - DORIAN_SCALE;
+    enc_acc[EN_K3] = 127;
+    ui_input_only();
+    assert(jam_set.harmony.scale == CUSTOM_SCALE);
+    enc_acc[EN_K3] = -1;
+    ui_input_only();
+    assert(jam_set.harmony.scale == RYUKYU_SCALE);
+    enc_acc[EN_K3] = 1;
     ui_input_only();
     assert(jam_set.harmony.scale == CUSTOM_SCALE);
     int initial = jam_edit_mask();

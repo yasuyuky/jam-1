@@ -8,6 +8,15 @@ enum { PAGE_JAM, PAGE_SCALE, PAGE_PROGRESSION, PAGE_CHORD, PAGE_PINGS, PAGE_BASS
 static int page, part_editor, edit_slot, show_load;
 static const char *const pitch_names[] = {"C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"};
 static const char *const scales[] = {"MAJOR","MINOR","DORIAN","MIXO","LYDIAN","PHRYG","LOCR","MAJ PENT","MIN PENT","CUSTOM","RYUKYU"};
+/* The panel lists all presets before Custom. Set files keep their original IDs. */
+static int scale_position(int id) {
+    return id == CUSTOM_SCALE ? SCALE_COUNT-1 : id > CUSTOM_SCALE ? id-1 : id;
+}
+static int scale_at(int pos) {
+    if (pos < 0) return MAJOR_SCALE;
+    if (pos >= SCALE_COUNT-1) return CUSTOM_SCALE;
+    return pos < CUSTOM_SCALE ? pos : pos+1;
+}
 static const char *const slot_types[] = {"GEN","WRITE","HOLD"};
 static const char *const qualities[] = {"MAJ","MIN","DIM","SUS4","FIFTH","ROOT"};
 static const char *const extensions[] = {"TRIAD","7","MAJ7","9","13"};
@@ -226,7 +235,9 @@ static void ui_input_only(void) {
         if (page == PAGE_PROGRESSION && k == SLOT_KNOB) {
             int slot = edit_slot + delta;
             edit_slot = slot < 0 ? 0 : slot > 3 ? 3 : slot;
-        } else if (page == PAGE_SCALE || page == PAGE_PROGRESSION)
+        } else if (page == PAGE_SCALE && k == G_SCALE)
+            jam_global_edit(k, edit_slot, scale_at(scale_position(jam_set.harmony.scale) + delta));
+        else if (page == PAGE_SCALE || page == PAGE_PROGRESSION)
             jam_global_edit(k, edit_slot, jam_global_value(k, edit_slot) + delta);
         else if (part_page())
             jam_part_knob(k, jam_part_value(k) + delta);
@@ -427,7 +438,7 @@ static void ui_frame(void) {
             int value = k == SLOT_KNOB ? edit_slot : jam_global_value(k,edit_slot);
             static const uint8_t maxima[] = {116,11,SCALE_COUNT-1,12,2,11,ROOT_CHORD,4,3};
             maximum = maxima[k];
-            position = k == G_TEMPO ? value-64 : value;
+            position = k == G_TEMPO ? value-64 : k == G_SCALE ? scale_position(value) : value;
             caption = k == SLOT_KNOB ? "SLOT" : global_labels[k];
             fmt_int(number, k == SLOT_KNOB ? value+1 : value);
             display = k == G_ROOT ? pitch_names[value] : k == G_SCALE ? scales[value]
