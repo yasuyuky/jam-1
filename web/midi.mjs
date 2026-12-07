@@ -52,7 +52,7 @@ export function midiFile(file) {
   const order = file.slice(38,38+file[37]);
   if (!order.length) throw Error("Append a take to the playback order first.");
   const bpm = file[6], tempo = Math.round(60000000/bpm);
-  const parts = [[],[],[]], channels = [9,0,1], programs = [0,33,7,4,16,81,34,38];
+  const parts = [[],[],[]], channels = [9,0,1], programs = [0,33,7,4,16,81,34,38,10,71,12,39];
   if(file[4]>=4) parts.push([]);
   const currentProgram = [null, null, null];
   const header = [{tick:0,priority:0,bytes:[255,81,3,...uint32(tempo).slice(1)]},

@@ -462,3 +462,21 @@ test("Groove rerolls respect the selected take, queued source and locks",()=>{
   assert.deepEqual(edited.slice(0,endOfTake),captured.slice(0,endOfTake));
   assert.notDeepEqual(edited,captured);
 });
+
+test("new melodic voices survive capture and use distinct MIDI programs",()=>{
+  const c=browserEngine();
+  for(const [page,choice] of [[0,5],[5,6],[3,7],[8,3],[11,4]])
+    c.jam_part_knob(c.jam_page_control(page,-1),choice);
+  c.jam_lead_toggle();
+  c.action(0,0);
+  while(c.status(1)<5) c.render(256);
+  assert.equal(c.action(1,0),0);
+  c.action(0,0);
+  c.action(4,0);
+  const file=snapshot(c);
+  assert.equal(load(c,file),1);
+  assert.deepEqual(snapshot(c),file);
+  const midi=Buffer.from(midiFile(file));
+  for(const [channel,program] of [[0,39],[1,10],[2,71],[3,12]])
+    assert(midi.includes(Buffer.from([192+channel,program])));
+});
