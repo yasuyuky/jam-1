@@ -82,7 +82,7 @@ static void ui_splash(int frame) {
 }
 
 static const char *const result_name[] = {"OK",    "WAIT",       "SLOTS FULL", "TAKE TOO DENSE",
-                                          "EMPTY", "STOP FIRST", "INVALID"};
+                                          "EMPTY", "STOP FIRST", "INVALID", "PARTS LOCKED"};
 static void show_result(int rc) { ui_say(result_name[rc], ""); }
 
 static void capture_slot(int slot) {
@@ -140,7 +140,18 @@ static void ui_input_only(void) {
     if (buttons & (1u << B_HOME))
         page = page == PAGE_JAM ? PAGE_SCALE : page == PAGE_SCALE ? PAGE_PROGRESSION : PAGE_JAM;
     if (buttons & (1u << B_SEL)) {
-        if (lead_page()) {
+        if (page == PAGE_JAM) {
+            int band = !!(held & (1u << B_EDIT));
+            int start_bar;
+            int rc = jam_groove_generate(band,&start_bar);
+            if (rc) show_result(rc);
+            else {
+                char at[16] = "BAR ";
+                if (start_bar > 0) fmt_int(at+4,start_bar);
+                ui_say(band ? "NEW BAND" : "NEW LEAD",
+                       start_bar < 0 ? "NEXT LIVE" : start_bar ? at : "READY");
+            }
+        } else if (lead_page()) {
             ending_edit = !!(held & (1u << B_EDIT));
             jam_lead_generate(ending_edit);
             ui_say(ending_edit ? "NEW ENDING" : "NEW PHRASE",jam_mode != JAM_LIVE ? "NEXT LIVE" : jam_playing ? "NEXT PHRASE" : "");
@@ -460,6 +471,7 @@ static void ui_frame(void) {
                       : page == PAGE_SCALE && jam_set.harmony.scale == CUSTOM_SCALE ? "EDIT + KEY: TOGGLE NOTE"
                       : page == PAGE_SCALE ? "EDIT + 1 MAJ   2 MIN   3 DOR"
                       : lead_page() ? "SEL: NEW  EDIT+SEL: END"
+                      : page == PAGE_JAM ? "SEL: LEAD  EDIT+SEL: BAND"
                       : page == PAGE_SET ? "REC: UNDO   SAVE: STORE"
                                                                   : "REC: CAPTURE  EDIT+SEQ: SET",
                       C_HI, 1);
