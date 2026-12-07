@@ -169,13 +169,25 @@ void jam_global_edit(int control, int slot, int value) {
 }
 
 void jam_walk_progression(JamHarmony *h) {
-    unsigned state = ++h->walk;
+    /* Alternate free walks with cadences. Degrees wrap to the active scale. */
+    static const uint8_t cadences[][4] = {
+        {0,4,5,3}, {1,4,0,0}, {5,3,0,4}, {0,5,1,4},
+        {0,3,1,4}, {5,1,4,0}, {0,6,5,4}, {3,0,4,5},
+        {1,3,5,4}, {0,2,3,1}, {2,5,1,4}, {3,4,2,5}
+    };
+    unsigned turn = ++h->walk, state = turn;
+    unsigned size = jam_scale_size(jam_scale_mask(h));
+    const uint8_t *cadence = cadences[(turn/2) % (sizeof cadences / sizeof cadences[0])];
     for (int i = 0; i < 4; ++i) {
         JamSlot *s = &h->slots[i];
         if (s->type != GENERATED)
             continue;
+        if (!(turn & 1)) {
+            s->degree = cadence[i] % size;
+            continue;
+        }
         state = state * 1664525u + 1013904223u;
         unsigned choice = state >> 25;
-        s->degree = (choice % 4 == 0 && s->degree != 0) ? 0 : (s->degree + 1 + choice % 3) % jam_scale_size(jam_scale_mask(h));
+        s->degree = (choice % 4 == 0 && s->degree != 0) ? 0 : (s->degree + 1 + choice % 3) % size;
     }
 }
