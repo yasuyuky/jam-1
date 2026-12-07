@@ -528,3 +528,30 @@ test("progression rolls offer distinct cadences and preserve written and held ba
   reopened.jam_generate(1);
   assert.deepEqual(snapshot(c),snapshot(reopened));
 });
+
+test("mix faders scale MIDI channel volumes while preserving captured notes and sounds",()=>{
+  const c=browserEngine(), faders=[0,32,64,96,110];
+  c.jam_lead_toggle();
+  c.action(0,0);
+  while(c.status(1)<5) c.render(256);
+  c.action(1,0);
+  c.action(0,0);
+  c.action(4,0);
+  const dry=snapshot(c), original=parseMidi(midiFile(dry));
+  const knobs=[0,1,2,3,-1].map(knob=>c.jam_page_control(18,knob));
+  knobs.forEach((control,i)=>c.jam_part_knob(control,faders[i]));
+  const mixed=snapshot(c), reopened=browserEngine();
+  assert.equal(load(reopened,mixed),1);
+  assert.deepEqual(knobs.map(k=>reopened.jam_part_value(k)),faders);
+  const tracks=parseMidi(midiFile(snapshot(reopened)));
+  const channels=[9,0,1,3,2];
+  for(const [i,track] of original.entries()) {
+    assert.deepEqual(tracks[i].events,track.events.map(event=>{
+      if((event.status>>4)!==11 || event.data[0]!==7) return event;
+      const fader=faders[channels.indexOf(event.status & 15)];
+      return {...event,data:[7,Math.round(event.data[1]*fader/127)]};
+    }));
+  }
+  for(const k of knobs) reopened.jam_part_knob(k,127);
+  assert.deepEqual(snapshot(reopened),dry);
+});

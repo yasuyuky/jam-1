@@ -23,6 +23,9 @@ export function midiFile(file) {
   const extended = file[4] === 8;
   const version = extended ? file.at(-6) : file[4];
   const recipeEnd = file.length - 4 - (extended ? file.at(-5)+2 : 0);
+  // Extended controls store Repeat first, then the five mixer channels.
+  const faders = extended ? file.subarray(recipeEnd+1,file.length-6) : [];
+  const level = (channel,captured)=>Math.round(captured*(faders[channel] ?? 127)/127);
   const takes = [];
   let pos = 72;
   for (let slot=0; slot<2; slot++) {
@@ -71,19 +74,19 @@ export function midiFile(file) {
           parts[p].push({tick,priority:1,bytes:[192+ch,program]});
           currentProgram[p]=program;
         }
-        parts[p].push({tick,priority:1,bytes:[176+ch,7,take.bars[b*15+7+p]]});
+        parts[p].push({tick,priority:1,bytes:[176+ch,7,level(p,take.bars[b*15+7+p])]});
       }
       const tick=start+b*384;
       parts[2].push({tick,priority:1,bytes:[177,94,take.bars[b*15+3]]});
       if(take.lead?.length) {
-        const [patch,level,bright,echo]=take.lead[b];
+        const [patch,volume,bright,echo]=take.lead[b];
         parts[3].push({tick,priority:1,bytes:[195,programs[patch]]},
-          ...[[7,level],[74,bright],[94,echo]].map(([cc,v])=>({tick,priority:1,bytes:[179,cc,v]})));
+          ...[[7,level(3,volume)],[74,bright],[94,echo]].map(([cc,v])=>({tick,priority:1,bytes:[179,cc,v]})));
       }
       if(take.pings) {
         const ping=take.pings[b];
         parts[2].push({tick,priority:1,bytes:[194,programs[ping.patch]]},
-          {tick,priority:1,bytes:[178,7,ping.level]}, {tick,priority:1,bytes:[178,94,ping.echo]});
+          {tick,priority:1,bytes:[178,7,level(4,ping.level)]}, {tick,priority:1,bytes:[178,94,ping.echo]});
       }
     }
     for (const e of take.events) {
