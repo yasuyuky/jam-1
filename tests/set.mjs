@@ -434,3 +434,31 @@ test("live Lead develops over four passes, holds its current ending and restarts
   assert.deepEqual(atBar(5),fresh);
   assert.notDeepEqual(atBar(9),fresh);
 });
+
+test("Groove rerolls respect the selected take, queued source and locks",()=>{
+  const c=browserEngine();
+  assert.equal(c.action(6,0),0);
+  assert.equal(c.jam_lead_enabled(),1);
+  c.action(0,0);
+  while(c.status(1)<5) c.render(256);
+  assert.equal(c.action(1,0),0);
+  c.action(2,0);
+  assert.equal(c.action(6,1),0);
+  assert.equal(c.status(4),0);
+  while(c.status(1)<6) c.render(256);
+  assert.equal(c.status(3),0);
+  c.action(3,4);
+  const captured=snapshot(c);
+  assert.equal(c.action(6,0),7);
+  assert.deepEqual(snapshot(c),captured);
+  for(const part of [0,1,2]) c.action(3,part);
+  assert.equal(c.action(6,1),7);
+  assert.deepEqual(snapshot(c),captured);
+  c.action(3,0);
+  assert.equal(c.action(6,1),0);
+  assert.equal(c.status(3),0);
+  const edited=snapshot(c);
+  const endOfTake=134+8*new DataView(captured.buffer).getUint16(132,true);
+  assert.deepEqual(edited.slice(0,endOfTake),captured.slice(0,endOfTake));
+  assert.notDeepEqual(edited,captured);
+});

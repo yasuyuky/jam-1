@@ -737,6 +737,53 @@ static void check_riff_cycle(void) {
     }
 }
 
+static void check_groove_generate(void) {
+    jam_init();
+    ui_init();
+    jam_knob(VARY,0);
+    jam_global_edit(G_CHORD_ROOT,1,7);
+    jam_drum_step(KICK,3,0);
+    JamHarmony original=jam_set.harmony;
+    uint8_t old[64], heard[64], preview[64];
+    jam_lead_contour(old);
+    tap_button(B_PLAY);
+    ticks(BAR+BAR/2);
+    int kick=jam_drum_mask(KICK,1);
+    tap_button(B_SEL);
+    tap_button(B_SEL);
+    assert(!strcmp(message,"NEW LEAD BAR 3"));
+    assert(jam_lead_enabled() && jam_pending==JAM_LIVE);
+    assert(!memcmp(&jam_set.harmony,&original,sizeof original));
+    assert(kick==jam_drum_mask(KICK,1));
+    ticks(BAR/2);
+    jam_lead_contour(heard);
+    assert(jam_bar==2 && !memcmp(heard,old,sizeof old));
+    ticks(1);
+    jam_lead_contour(heard);
+    assert(jam_bar==3 && jam_phrase_slot()==0 && memcmp(heard,old,sizeof old));
+    jam_stop();
+    kick=jam_drum_mask(KICK,1);
+    int kit[LANES];
+    for (int lane=0; lane<LANES; ++lane) kit[lane]=jam_drum_mask(lane,1);
+    jam_lead_contour(preview);
+    assert(!memcmp(preview,heard,sizeof heard));
+
+    held_btn=(1u<<B_EDIT)|(1u<<B_SEL);
+    ui_input_only();
+    held_btn=0;
+    ui_input_only();
+    assert(!jam_playing && jam_set.harmony.melody!=original.melody);
+    assert(memcmp(&jam_set.harmony.slots[0],&original.slots[0],sizeof(JamSlot)));
+    assert(!memcmp(&jam_set.harmony.slots[1],&original.slots[1],sizeof(JamSlot)));
+    assert(jam_set.harmony.slots[3].type==HOLD && jam_set.harmony.scale==original.scale);
+    assert((kick & (1<<3))==(jam_drum_mask(KICK,1) & (1<<3)));
+    int changed=0;
+    for (int lane=0; lane<LANES; ++lane) changed |= kit[lane]!=jam_drum_mask(lane,1);
+    assert(changed);
+    jam_lead_contour(preview);
+    assert(memcmp(preview,heard,sizeof heard));
+}
+
 static void check_navigation(void) {
     const int buttons[] = {B_ENV, B_ARP, B_LFO, B_SEQ};
     const int starts[] = {CH_OV, LD_PHRASE, BA_OV, DR_KIT};
@@ -975,6 +1022,7 @@ int main(int argc, char **argv) {
         check_lead();
         check_motif_variations();
         check_riff_cycle();
+        check_groove_generate();
         check_borrowed_bass();
         check_drum_editor();
         assert(hat_tail(0) * 10 < hat_tail(1));
