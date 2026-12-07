@@ -112,7 +112,7 @@ int jam_encode(uint8_t *out, unsigned capacity) {
 }
 
 int jam_decode(const uint8_t *p, unsigned size, JamSet *out) {
-    if (size < HEADER + 4 || size > MAX_FILE || get32(p) != 0x314d414au || (p[4] < 1 || p[4] > RIFF_VERSION) || p[5] > 3 ||
+    if (size < HEADER + 4 || size > MAX_FILE || get32(p) != 0x314d414au || (p[4] < 1 || p[4] > RIFF_CYCLE_VERSION) || p[5] > 3 ||
         p[6] < 64 || p[6] > 180 || p[7] > 11 || get32(p + 8) != size || p[36] ||
         p[37] > MAX_ORDER || get32(p + size - 4) != checksum(p, size - 4))
         return 0;

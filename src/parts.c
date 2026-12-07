@@ -147,7 +147,7 @@ void jam_part_knob(int k, int value) {
     if (k == KIT_SOUND)
         for (int i = 0; i < LANES; ++i)
             jam_set.parts[LANE_BASE + i * L_PARAMS + L_SOUND] = value;
-    jam_require_version(k >= LEAD_RANGE && jam_set.version != 4 ? RIFF_VERSION : 2);
+    jam_require_version(k >= LEAD_RANGE && jam_set.version < 4 ? RIFF_CYCLE_VERSION : 2);
     jam_dirty |= 4;
     jam_unguard(flags);
 }

@@ -34,7 +34,7 @@ enum {
     PHRASE = 1536,
     MAX_EVENTS = 512,
     MAX_ORDER = 32,
-    RIFF_VERSION = 5,
+    RIFF_VERSION = 5, MOTIF_VERSION = 6, RIFF_CYCLE_VERSION = 7,
     MAX_FILE = 9000
 };
 enum { JAM_OK, JAM_WAIT, JAM_FULL, JAM_OVERFLOW, JAM_EMPTY, JAM_BUSY, JAM_INVALID };
@@ -112,7 +112,7 @@ int jam_global_value(int control, int slot);
 void jam_global_edit(int control, int slot, int value);
 void jam_generate(int progression);
 typedef struct {
-    JamEvent notes[10];
+    JamEvent notes[12]; /* Two four-note statements, an echo and a three-note cadence. */
     uint8_t count;
 } JamLeadPhrase;
 void jam_lead_plan(JamLeadPhrase *phrase, const JamSet *set, const JamTake *keys, uint32_t variation);

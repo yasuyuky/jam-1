@@ -127,9 +127,154 @@ static void riff_phrase(JamLeadPhrase *phrase, const JamSet *set, const JamTake 
     }
 }
 
+/* Offsets are in sixteenths, pitches in scale degrees. The accent belongs to
+   the figure so an answer can change register and still sound related. */
+typedef struct {
+    uint8_t count, entry, offset[4], accent[4];
+    int8_t contour[4];
+} Motif;
+
+static const Motif motifs[] = {
+    {3, 0, {0,6,10},  {101,78,94},    {0,1,2}},
+    {4, 2, {0,2,6,10},{96,72,103,82}, {0,0,0,2}},
+    {3,14, {0,2,6},   {76,109,88},    {0,3,2}},
+    {3, 4, {0,8,12},  {105,83,78},    {2,1,0}},
+    {2, 6, {0,8},     {86,101},       {0,-1}}
+};
+
+static void lead_event(JamLeadPhrase *phrase, int step, int end, int gate, int note, int velocity) {
+    if (gate > (end-step)*24) gate = (end-step)*24;
+    phrase->notes[phrase->count++] = (JamEvent){step*24,gate,LEAD,note,velocity,0};
+}
+
+enum { REPRISE, SEQUENCE, INVERSION, FRAGMENT };
+
+/* Fit the whole opening in range so hitting the ceiling cannot invert a leap. */
+static void voice_motif(const Motif *m, int base, int stretch, int ceiling, int degrees[4]) {
+    int low=0, high=0;
+    for (int i=0; i<m->count; ++i) {
+        degrees[i] = m->contour[i]*stretch;
+        if (degrees[i] < low) low = degrees[i];
+        if (degrees[i] > high) high = degrees[i];
+    }
+    if (base+high > ceiling) base = ceiling-high;
+    if (base+low < 0) base = -low;
+    int span = high-low;
+    for (int i=0; i<m->count; ++i)
+        degrees[i] = span <= ceiling ? base+degrees[i] : ((degrees[i]-low)*ceiling+span/2)/span;
+}
+
+enum { STATEMENT, SUSTAIN, ANTICIPATE, RESOLVE };
+
+static void riff_answer(JamLeadPhrase *phrase, const JamSet *set, const JamTake *keys,
+                        int last_degree, unsigned stage) {
+    unsigned b = scramble(set->ending), mask = jam_scale_mask(&set->harmony);
+    int size = jam_scale_size(mask), range = set->parts[LEAD_RANGE];
+    int root = 60 + set->root, length = set->parts[LEAD_LENGTH];
+    int recall = 32 + 2*((b>>6)%3);
+    JamEvent tail = phrase->notes[phrase->count-1];
+    if (recall*24 < tail.tick+tail.length) recall = 36;
+    int second = recall+(phrase->notes[1].tick-phrase->notes[0].tick)/24;
+    int pivot = second+2+2*((b>>10)&1);
+    int landing = pivot+6+2*(set->ending%3);
+    int upper = size*(1+(int)((b>>16)%range));
+    int fifth = jam_scale_size(mask & 0xff)-1;
+    int open_degree = fifth && !(set->ending & 1) ? fifth : size-1;
+    int open = upper-size+open_degree;
+    int next = stage == ANTICIPATE ? 46 : pivot;
+    lead_event(phrase,recall,second,phrase->notes[0].length,phrase->notes[0].note,phrase->notes[0].velocity);
+    lead_event(phrase,second,next,phrase->notes[1].length,phrase->notes[1].note,phrase->notes[1].velocity);
+
+    /* Leave bar four open after a pickup tied across its downbeat. */
+    if (stage == ANTICIPATE) {
+        lead_event(phrase,46,64,48+9+length,root+pitch(mask,size,open),103);
+        return;
+    }
+    JamChord chord = keys ? keys->bars[pivot/16].harmony : jam_resolve(&set->harmony,set->root,pivot/16);
+    int degree = chord_degree(set,chord,last_degree,size*range);
+    lead_event(phrase,pivot,landing-4,9+length,root+pitch(mask,size,degree),94);
+    if (stage == RESOLVE) {
+        int approach = upper>=2 ? upper-2 : 0;
+        lead_event(phrase,landing-4,landing-2,9+length,root+pitch(mask,size,approach),84);
+        lead_event(phrase,landing-2,landing,9+length,root+pitch(mask,size,upper-1),91);
+        lead_event(phrase,landing,64,12+3*length,root+pitch(mask,size,upper),108);
+    } else {
+        int gate = stage == SUSTAIN ? 57+3*length : 9+length;
+        lead_event(phrase,landing,64,gate,root+pitch(mask,size,open),98);
+    }
+}
+
+static void develop_phrase(JamLeadPhrase *phrase, const JamSet *set, const JamTake *keys, unsigned variation) {
+    unsigned a = scramble(set->opening);
+    /* Consecutive SEL presses visit every figure; pitch and placement still vary by seed. */
+    const Motif *m = &motifs[set->opening % (sizeof motifs / sizeof motifs[0])];
+    const uint8_t *p = set->parts;
+    unsigned mask = jam_scale_mask(&set->harmony);
+    int size = jam_scale_size(mask), ceiling = size*p[LEAD_RANGE];
+    int base = 1+(int)((a>>8)%ceiling), root = 60+set->root;
+    int stretch = 1+p[LEAD_LEAP]*(1+(int)((a>>16)%size))/64;
+    int degrees[4];
+    voice_motif(m,base,stretch,ceiling,degrees);
+
+    int entry = m->entry;
+    if (entry < 14) entry += 2*((a>>6)&1);
+    int short_gate = 9+p[LEAD_LENGTH], hold = 12+3*p[LEAD_LENGTH];
+    int echo = p[LEAD_REST] < 48 ? 28 : 24;
+    int echo_end = echo == 28 ? 36 : 30;
+    int rest = p[LEAD_REST] >= 80;
+    phrase->count = 0;
+    for (int i=0; i<m->count; ++i) {
+        int last = i+1 == m->count;
+        int end = last ? (rest ? 30 : echo) : entry+m->offset[i+1];
+        int step = entry+m->offset[i];
+        int gate = last || end-step >= 8 ? hold : short_gate;
+        lead_event(phrase,step,end,gate,root+pitch(mask,size,degrees[i]),m->accent[i]);
+    }
+    if (!rest)
+        lead_event(phrase,echo,echo_end,hold,root+pitch(mask,size,degrees[1]),72);
+
+    if (set->version != MOTIF_VERSION) {
+        riff_answer(phrase,set,keys,degrees[m->count-1],variation);
+        return;
+    }
+    unsigned b = scramble(set->ending+variation);
+    int reply = (set->ending+variation)%4;
+    int first = reply == FRAGMENT ? m->count-2 : 0;
+    int recall = 32 + 2*((b>>6)%3) + (reply == FRAGMENT ? 4 : 0);
+    JamEvent tail = phrase->notes[phrase->count-1];
+    /* Keep the entire opening gate, even for an answer requested mid-sustain. */
+    if (recall*24 < tail.tick+tail.length) recall = echo_end;
+    int pivot_step = recall+m->offset[m->count-1]-m->offset[first];
+    JamChord chord = keys ? keys->bars[pivot_step/16].harmony : jam_resolve(&set->harmony,set->root,pivot_step/16);
+    int move = (b & 1) ? 2 : -2;
+    int landing = pivot_step+8+2*((b>>12)%3);
+    int target = size*(p[LEAD_RANGE]-(int)((b>>16)%p[LEAD_RANGE]));
+    if ((b&3)==1 && size>1) target += jam_scale_size(mask & 0x3f)-1-size;
+    if (reply == INVERSION && (b & 4) && target >= size && target%size == 0) target -= size;
+    for (int i=first; i<m->count; ++i) {
+        int step = recall+m->offset[i]-m->offset[first];
+        int degree = degrees[i];
+        if (reply == SEQUENCE) degree = reflect(degree+move,ceiling);
+        if (reply == INVERSION) degree = reflect(2*degrees[0]-degree,ceiling);
+        int last = i+1 == m->count;
+        if (last) degree = chord_degree(set,chord,degree,ceiling);
+        int end = last ? landing-6 : recall+m->offset[i+1]-m->offset[first];
+        lead_event(phrase,step,end,short_gate,root+pitch(mask,size,degree),m->accent[i]);
+    }
+
+    int approach = target < 2 || ((b & 8) && target+2 <= ceiling) ? 1 : -1;
+    int neighbor = reflect(target+approach,ceiling);
+    int approach_step = reply == INVERSION ? landing-4 : landing-2;
+    if (reply != FRAGMENT)
+        lead_event(phrase,landing-6,approach_step,short_gate,root+pitch(mask,size,reflect(target+2*approach,ceiling)),84);
+    lead_event(phrase,approach_step,landing,hold,root+pitch(mask,size,neighbor),91);
+    lead_event(phrase,landing,64,reply == FRAGMENT ? short_gate : hold,root+pitch(mask,size,target),108);
+}
+
 void jam_lead_plan(JamLeadPhrase *phrase, const JamSet *set, const JamTake *keys, uint32_t variation) {
     if (set->version == 4) legacy_phrase(phrase,set,keys,variation);
-    else riff_phrase(phrase,set,keys,variation);
+    else if (set->version == RIFF_VERSION) riff_phrase(phrase,set,keys,variation);
+    else develop_phrase(phrase,set,keys,variation);
 }
 
 void jam_lead_generate(int ending_only) {

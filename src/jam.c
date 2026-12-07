@@ -29,6 +29,8 @@ static const JamTake *playing_take;
 static JamLeadPhrase lead_phrase;
 static uint32_t lead_until;
 static uint8_t lead_locked;
+static uint32_t lead_opening, lead_ending;
+static uint8_t lead_motion, lead_cycle_active;
 static uint16_t lead_room[16];
 static uint16_t lead_accents;
 
@@ -345,6 +347,20 @@ static void plan_lead_space(const JamTake *take) {
 
 static void sound_event(JamEvent e);
 
+static unsigned lead_variation(unsigned pass, unsigned vary) {
+    if (jam_set.version < RIFF_CYCLE_VERSION)
+        return pass && step_hash(jam_set.ending,pass) < 2u*vary ? pass : 0;
+    if (!lead_cycle_active || lead_opening != jam_set.opening || lead_ending != jam_set.ending)
+        lead_motion = 0;
+    else
+        lead_motion += vary < 64 ? vary : 64;
+    lead_opening = jam_set.opening;
+    lead_ending = jam_set.ending;
+    lead_cycle_active = !lead_locked && jam_set.parts[LEAD_ON];
+    /* Each quarter of the byte is one pass of the riff's four-stage cycle. */
+    return lead_motion / 64;
+}
+
 static void bar_start(int cut) {
     unsigned free_id = 0;
     for (; free_id < HISTORY; ++free_id) {
@@ -387,6 +403,8 @@ static void bar_start(int cut) {
         ++filled;
 
     lead_locked = lock;
+    if (jam_bar == 1 || cut || jam_mode != JAM_LIVE || lock || !jam_set.parts[LEAD_ON])
+        lead_cycle_active = 0;
     const JamTake *take = playing_take = jam_take(jam_source);
     if (!phrase_bar && jam_mode == JAM_LIVE) {
         live_harmony = jam_set.harmony;
@@ -394,7 +412,7 @@ static void bar_start(int cut) {
         applied[PULSE] = jam_knobs[PULSE];
         applied[VARY] = jam_knobs[VARY];
         unsigned pass = (jam_bar-1)/4;
-        unsigned variation = pass && step_hash(jam_set.ending,pass) < 2u*applied[VARY] ? pass : 0;
+        unsigned variation = lead_variation(pass,applied[VARY]);
         jam_lead_plan(&lead_phrase,&jam_set,(jam_locks & (1u<<KEYS)) ? take : 0,variation);
         if (applied[VARY]) {
             random_state = random_state * 1664525u + 1013904223u;
