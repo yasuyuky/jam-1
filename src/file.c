@@ -35,9 +35,15 @@ static uint32_t checksum(const uint8_t *p, unsigned n) {
 
 int jam_encode(uint8_t *out, unsigned capacity) {
     int v4 = jam_set.version >= 4;
-    unsigned controls = v4 ? PART_CONTROLS : OLD_CONTROLS;
+    unsigned controls = v4 ? V4_CONTROLS : OLD_CONTROLS;
     unsigned bar_bytes = v4 ? sizeof(JamBar) : OLD_BAR;
-    unsigned size = HEADER + 4;
+    /* v8 appends non-default performance controls and the underlying recipe
+       version so opening a legacy riff never changes its generator. */
+    unsigned extra_controls = PART_CONTROLS - V4_CONTROLS;
+    while (extra_controls && jam_set.parts[V4_CONTROLS + extra_controls - 1] ==
+                             jam_control_default(V4_CONTROLS + extra_controls - 1))
+        --extra_controls;
+    unsigned size = HEADER + 4 + (extra_controls ? extra_controls + 2 : 0);
     for (int s = 0; s < 2; ++s)
         if (jam_take(s))
             size += 4 * META + 2 + EVENT * jam_take(s)->count;
@@ -49,7 +55,7 @@ int jam_encode(uint8_t *out, unsigned capacity) {
     for (int i = 0; i < HEADER; ++i)
         out[i] = 0;
     put32(out, 0x314d414au);
-    out[4] = jam_set.version;
+    out[4] = extra_controls ? EXTENDED_SET_VERSION : jam_set.version;
     out[5] = jam_set.used[0] | (jam_set.used[1] << 1);
     out[6] = jam_set.bpm;
     out[7] = jam_set.root;
@@ -113,12 +119,17 @@ int jam_encode(uint8_t *out, unsigned capacity) {
             }
         }
     }
+    if (extra_controls) {
+        for (unsigned i=0; i<extra_controls; ++i) out[off++] = jam_set.parts[V4_CONTROLS+i];
+        out[off++] = jam_set.version;
+        out[off++] = extra_controls;
+    }
     put32(out + off, checksum(out, off));
     return (int)size;
 }
 
 int jam_decode(const uint8_t *p, unsigned size, JamSet *out) {
-    if (size < HEADER + 4 || size > MAX_FILE || get32(p) != 0x314d414au || (p[4] < 1 || p[4] > RIFF_CYCLE_VERSION) || p[5] > 3 ||
+    if (size < HEADER + 4 || size > MAX_FILE || get32(p) != 0x314d414au || (p[4] < 1 || p[4] > EXTENDED_SET_VERSION) || p[5] > 3 ||
         p[6] < 64 || p[6] > 180 || p[7] > 11 || get32(p + 8) != size || p[36] ||
         p[37] > MAX_ORDER || get32(p + size - 4) != checksum(p, size - 4))
         return 0;
@@ -127,6 +138,19 @@ int jam_decode(const uint8_t *p, unsigned size, JamSet *out) {
             return 0;
     jam_editor_defaults(out);
     out->version = p[4];
+    unsigned end = size - 4;
+    if (out->version == EXTENDED_SET_VERSION) {
+        unsigned count = p[--end];
+        out->version = p[--end];
+        if (!count || count > PART_CONTROLS-V4_CONTROLS || end < HEADER+count ||
+            out->version < 1 || out->version > RIFF_CYCLE_VERSION) return 0;
+        end -= count;
+        for (unsigned i=0; i<count; ++i) {
+            int k = V4_CONTROLS+i, value = p[end+i];
+            if (value < jam_control_min(k) || value > jam_part_max(k)) return 0;
+            out->parts[k] = value;
+        }
+    }
     if (out->version >= 3) {
         unsigned mask = p[70] | (p[71] << 8);
         if (!(mask & 1) || mask > 0xfff) return 0;
@@ -145,7 +169,7 @@ int jam_decode(const uint8_t *p, unsigned size, JamSet *out) {
             return 0;
         out->order[i] = slot;
     }
-    unsigned off = HEADER, end = size - 4;
+    unsigned off = HEADER;
     for (int s = 0; s < 2; ++s) {
         JamTake *t = &out->takes[s];
         t->count = 0;
@@ -195,7 +219,7 @@ int jam_decode(const uint8_t *p, unsigned size, JamSet *out) {
     }
     if (out->version == 1) return off == end;
     int v4 = out->version >= 4;
-    unsigned controls = v4 ? PART_CONTROLS : OLD_CONTROLS;
+    unsigned controls = v4 ? V4_CONTROLS : OLD_CONTROLS;
     unsigned bar_bytes = v4 ? sizeof(JamBar) : OLD_BAR;
     unsigned extra = HARMONY_BYTES + controls + 8 + 8*v4 + LANES * 5 +
                      (out->used[0] + out->used[1]) * 4 * (bar_bytes - META);
@@ -248,4 +272,4 @@ int jam_decode(const uint8_t *p, unsigned size, JamSet *out) {
 }
 _Static_assert(OLD_BAR == 37 && OLD_CONTROLS == 67 && HARMONY_BYTES == 24 && sizeof(JamChord) == 3 && offsetof(JamBar,harmony) == META && sizeof(JamEvent) == EVENT, "Unexpected event layout");
 
-_Static_assert(HEADER + 4 + 2*(4*sizeof(JamBar) + 2 + EVENT*MAX_EVENTS) + HARMONY_BYTES + PART_CONTROLS + 16 + LANES*5 <= MAX_FILE, "Full set must fit the USB transfer buffer");
+_Static_assert(HEADER + 4 + 2*(4*sizeof(JamBar) + 2 + EVENT*MAX_EVENTS) + HARMONY_BYTES + PART_CONTROLS + 18 + LANES*5 <= MAX_FILE, "Full set must fit the USB transfer buffer");

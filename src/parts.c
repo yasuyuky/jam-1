@@ -65,13 +65,14 @@ static const Control *control_at(int k) {
     static const Control lead[] = {
         {"Range",1,1,3}, {"Leap",48,0,127}, {"Length",76,1,127}, {"Rest",80,0,127},
         {"Level",96,0,127}, {"Bright",88,0,127}, {"Register",1,0,2}, {"Echo",24,0,127},
-        {"Sound",4,1,SOUND_MALLET}, {"Lead",0,0,1}
+        {"Sound",4,1,SOUND_MALLET}, {"Lead",0,0,1}, {"Repeat",REPEAT_NORMAL,REPEAT_HALF,REPEAT_DOUBLE}
     };
     if (k >= LEAD_RANGE) return &lead[k - LEAD_RANGE];
     return k < LANE_BASE ? &controls[k] : &lane_controls[(k - LANE_BASE) % L_PARAMS];
 }
 const char *jam_control_name(int k) { return (unsigned)k < PART_CONTROLS ? control_at(k)->name : ""; }
 int jam_part_max(int k) { return (unsigned)k < PART_CONTROLS ? control_at(k)->max : 0; }
+int jam_control_default(int k) { return control_at(k)->initial; }
 int jam_control_min(int k) { return (unsigned)k < PART_CONTROLS ? control_at(k)->min : 0; }
 
 const char *jam_control_choice(int k, int v) {
@@ -147,7 +148,7 @@ void jam_part_knob(int k, int value) {
     if (k == KIT_SOUND)
         for (int i = 0; i < LANES; ++i)
             jam_set.parts[LANE_BASE + i * L_PARAMS + L_SOUND] = value;
-    jam_require_version(k >= LEAD_RANGE && jam_set.version < 4 ? RIFF_CYCLE_VERSION : 2);
+    if (k < V4_CONTROLS) jam_require_version(k >= LEAD_RANGE && jam_set.version < 4 ? RIFF_CYCLE_VERSION : 2);
     jam_dirty |= 4;
     jam_unguard(flags);
 }

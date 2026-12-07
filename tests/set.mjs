@@ -480,3 +480,22 @@ test("new melodic voices survive capture and use distinct MIDI programs",()=>{
   for(const [channel,program] of [[0,39],[1,10],[2,71],[3,12]])
     assert(midi.includes(Buffer.from([192+channel,program])));
 });
+
+test("repeat settings round-trip without changing a legacy lead recipe",()=>{
+  const c=browserEngine(), repeat=77;
+  c.jam_lead_toggle();
+  const legacy=snapshot(c);
+  legacy[4]=5;
+  assert.equal(load(c,checksum(legacy)),1);
+  assert.equal(c.jam_part_value(repeat),1);
+  c.jam_part_knob(repeat,2);
+  const file=snapshot(c), reopened=browserEngine();
+  assert.equal(file[4],8);
+  assert.equal(load(reopened,file),1);
+  assert.equal(reopened.jam_part_value(repeat),2);
+  const corrupt=file.slice();
+  corrupt[corrupt.length-7]=3;
+  assert.equal(load(reopened,checksum(corrupt)),0);
+  reopened.jam_part_knob(repeat,1);
+  assert.deepEqual(snapshot(reopened),legacy);
+});
