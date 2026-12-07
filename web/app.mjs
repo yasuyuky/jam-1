@@ -24,7 +24,7 @@ let ctx,node,starting,port,io=false,seq=0,state=[0,0,0,-1,-2,-1,0,0,0,0,104,2,32
 const pending=new Map();
 const errors=["OK","Four complete bars are needed.","Both take slots are full.","Too many events in this take.","Choose a recorded take first.","Stop playback first.","Invalid or unsupported set.","The selected parts are locked."];
 const partPages={
-  chord:["Chord","Voicing","Chord tone"],pings:["Lead Phrase","Lead Mix","Pings","Ping Rhythm","Ping Tone"],
+  chord:["Chord","Voicing","Chord tone"],pings:["Lead Phrase","Lead Mix","Pings","Ping Rhythm","Ping Tone","Lead Timing"],
   bass:["Bass","Riff","Bass tone"],drums:["Kit","Kick","Snare","Open hat","Closed hat","Clap"]
 };
 const pageStarts={chord:0,pings:3,bass:8,drums:11};
@@ -62,7 +62,8 @@ function addControl(page,cmd,i,label,value,choices,min=0,max=127) {
 }
 ["Pulse","Energy","Vary","Echo"].forEach((name,i)=>addControl("jam","knob",i,name,state[12+i]));
 function editorIndex() {
-  return pageStarts[el("page").value]+Number(el("subpage").value);
+  const page=el("page").value, sub=Number(el("subpage").value);
+  return page==="pings" && sub===5 ? 17 : pageStarts[page]+sub;
 }
 function buildPartPage() {
   el("partControls").replaceChildren();
@@ -111,7 +112,7 @@ function changeSubpage() {
   buildPartPage();
   const page=el("page").value;
   el("drumEditor").hidden=page!=="drums";
-  const lead=page==="pings" && Number(el("subpage").value)<2;
+  const lead=page==="pings" && (Number(el("subpage").value)<2 || Number(el("subpage").value)===5);
   el("leadEditor").hidden=!lead;
   el("pitchStrip").hidden=page!=="bass" && (page!=="pings" || lead);
   el("chordOverview").hidden=page!=="chord" && page!=="jam";

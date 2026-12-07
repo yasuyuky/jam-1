@@ -34,7 +34,7 @@ The Mac workflow has been tested in Chrome on both an emulated and a physical FM
 | --- | --- | --- |
 | HOME | Global Groove → Scale → Progression | |
 | ENV | Chord → Voicing → Tone | Chord instrument |
-| ARP | Lead Phrase → Lead Mix → Pings → Ping Rhythm → Ping Tone | Lead or Pings sound |
+| ARP | Lead Phrase → Lead Mix → Pings → Ping Rhythm → Ping Tone → Lead Timing | Lead or Pings sound |
 | LFO | Bass → Riff → Tone | Bass instrument |
 | SEQ | Kit → Kick → Snare → Open Hat → Closed Hat → Clap | Whole kit or the selected voice |
 
@@ -57,9 +57,11 @@ HOME changes the editor and preserves the transport and its selected source. The
 
 To compare candidates, open **Global Groove** and press **SEL** for Lead or **EDIT + SEL** for the band. The browser labels these buttons **New lead riff** and **New band variation**. During live playback, each gesture cues the first bar of the progression on the next downbeat. Press several times before that beat to hear the latest candidate. The Lead gesture keeps the backing recipe. The band gesture regenerates free drum steps, bass and keyboard figures, generated chords and the unlocked Lead. Written chords, Hold slots, drum pins, locks, key, tempo and sounds carry over. While stopped, press PLAY in Live to listen. During take playback, the new recipe waits for Live.
 
-On either Lead page, white key 1 switches the melody on or off. Try C Ryukyu with the initial progression and Vary at 64. The first riff climbs E–F–G. In the second half of each pass the same accented E and F return. On the fourth pass listen for G–B–high C over the G bass. In D Dorian the corresponding climb is B–C–D. Set Pings Answer to More to hear replies in the rests. Phrase adjusts Range, Leap, Length and Rest. Mix adjusts Level, Brightness, Register and Echo.
+On any Lead page, white key 1 switches the melody on or off. Try C Ryukyu with the initial progression and Vary at 64. The first riff climbs E–F–G. In the second half of each pass the same accented E and F return. On the fourth pass listen for G–B–high C over the G bass. In D Dorian the corresponding climb is B–C–D. Set Pings Answer to More to hear replies in the rests. Phrase adjusts Range, Leap, Length and Rest. Mix adjusts Level, Brightness, Register and Echo.
 
-Press SEL for a new four-bar melody or EDIT + SEL for a new ending. The browser offers **New phrase** and **New ending**. The underline marks the edited bars and the vertical cursor follows playback. Phrase edits take effect at the next four-bar boundary. Mix and enable changes take effect at the next live bar. Set Vary to zero to repeat a phrase. The Lead lock plays its take, including its rests. The Lead on/off switch controls the live generator when the lock is released.
+On **Lead Timing**, turn K1 (**Repeat** in the browser) to choose **1/2x** (2 bars), **1x** (4 bars) or **2x** (8 bars). The change starts at the next four-bar boundary. Each capture still holds the last four complete bars, and a locked Lead repeats its recorded timing.
+
+Press SEL for a new melody or EDIT + SEL for a new ending. The browser offers **New phrase** and **New ending**. The underline marks the edited bars and the vertical cursor follows playback. Phrase edits take effect at the next four-bar boundary. Mix and enable changes take effect at the next live bar. Set Vary to zero to repeat a phrase. The Lead lock plays its take, including its rests. The Lead on/off switch controls the live generator when the lock is released.
 
 New Lead phrases use version 7. At Vary 64 or higher, listen across sixteen bars. The first pass gives a short answer. The second holds its last note. The third lands an eighth note ahead of bar four and sustains across the downbeat. The fourth climbs to the upper tonic, then the cycle starts again. Lower Vary slows the development. At 32 each stage lasts two passes. At zero the current stage repeats. **SEL** selects a new opening from five figures. **EDIT + SEL** chooses a new ending for the same opening and restarts the cycle. **Leap** controls pitch intervals, **Length** controls sustain, and lowering **Rest** brings an echo into bar two. Saved versions 4–6 use their original generator until **New phrase** or an unlocked Global Scale phrase regeneration. Versions 1–3 open with Lead off. MIDI exports from version 4 onward include a Lead track on channel 4.
 

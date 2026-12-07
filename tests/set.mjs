@@ -482,7 +482,7 @@ test("new melodic voices survive capture and use distinct MIDI programs",()=>{
 });
 
 test("repeat settings round-trip without changing a legacy lead recipe",()=>{
-  const c=browserEngine(), repeat=77;
+  const c=browserEngine(), repeat=c.jam_page_control(17,0);
   c.jam_lead_toggle();
   const legacy=snapshot(c);
   legacy[4]=5;

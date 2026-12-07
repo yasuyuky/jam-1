@@ -38,7 +38,7 @@ static const struct {
 };
 static const int overview[] = {[PAGE_CHORD]=CH_OV,[PAGE_PINGS]=LD_PHRASE,[PAGE_BASS]=BA_OV,[PAGE_DRUMS]=DR_KIT};
 static int part_page(void) { return page >= PAGE_CHORD && page <= PAGE_DRUMS; }
-static int lead_page(void) { return page == PAGE_PINGS && part_editor <= LD_MIX; }
+static int lead_page(void) { return page == PAGE_PINGS && (part_editor <= LD_MIX || part_editor == LD_TIMING); }
 static int ending_edit;
 static int drum_lane(void) { return part_editor - DR_KICK; }
 
@@ -159,7 +159,11 @@ static void ui_input_only(void) {
         for (int p = PAGE_CHORD; p <= PAGE_DRUMS; ++p)
             if (buttons & (1u << pages[p].button)) {
                 int first = overview[p], count = p == PAGE_DRUMS ? 6 : p == PAGE_PINGS ? 5 : 3;
-                part_editor = page == p ? first + (part_editor-first+1)%count : first;
+                if (p == PAGE_PINGS && page == p && part_editor == PI_TONE)
+                    part_editor = LD_TIMING;
+                else if (p == PAGE_PINGS && part_editor == LD_TIMING)
+                    part_editor = LD_PHRASE;
+                else part_editor = page == p ? first + (part_editor-first+1)%count : first;
                 page = p;
             }
     }

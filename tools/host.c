@@ -876,10 +876,10 @@ static void check_navigation(void) {
         }
         int source = jam_source, pending = jam_pending, locks = jam_locks, tick = jam_tick;
         for (int p = 0; p < 4; ++p) {
-            int count = p == 3 ? 6 : p == 1 ? 5 : 3;
+            int count = p == 3 ? 6 : p == 1 ? 6 : 3;
             for (int n = 0; n <= count; ++n) {
                 tap_button(buttons[p]);
-                assert(part_editor == starts[p] + n % count);
+                assert(part_editor == (p == 1 && n == 5 ? LD_TIMING : starts[p] + n % count));
             }
         }
         for (int global = 0; global < 3; ++global) {

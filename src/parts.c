@@ -9,11 +9,11 @@ const JamPage jam_pages[EDIT_PAGES] = {
     {"CHORD 1/3", KEY_SOUND, {KEY_LEVEL, CH_DENSITY, CH_GATE, KEY_ECHO}},
     {"VOICING 2/3", KEY_SOUND, {CH_INV, CH_SPREAD, CH_REGISTER, CH_VOICES}},
     {"CHORD TONE 3/3", KEY_SOUND, {KEY_TONE, CH_ATTACK, CH_RELEASE, -1}},
-    {"LEAD PHRASE 1/5", LEAD_SOUND, {LEAD_RANGE, LEAD_LEAP, LEAD_LENGTH, LEAD_REST}},
-    {"LEAD MIX 2/5", LEAD_SOUND, {LEAD_LEVEL, LEAD_BRIGHT, LEAD_REGISTER, LEAD_ECHO}},
-    {"PINGS 3/5", PING_SOUND, {KEY_ANSWER, PING_VELOCITY, PING_LEVEL, PING_ECHO}},
-    {"PING RHYTHM 4/5", PING_SOUND, {PING_DIV, PING_GATE, PING_OCT, PING_VAR}},
-    {"PING TONE 5/5", PING_SOUND, {PING_TONE, PING_ATTACK, PING_RELEASE, -1}},
+    {"LEAD PHRASE 1/6", LEAD_SOUND, {LEAD_RANGE, LEAD_LEAP, LEAD_LENGTH, LEAD_REST}},
+    {"LEAD MIX 2/6", LEAD_SOUND, {LEAD_LEVEL, LEAD_BRIGHT, LEAD_REGISTER, LEAD_ECHO}},
+    {"PINGS 3/6", PING_SOUND, {KEY_ANSWER, PING_VELOCITY, PING_LEVEL, PING_ECHO}},
+    {"PING RHYTHM 4/6", PING_SOUND, {PING_DIV, PING_GATE, PING_OCT, PING_VAR}},
+    {"PING TONE 5/6", PING_SOUND, {PING_TONE, PING_ATTACK, PING_RELEASE, -1}},
     {"BASS 1/3", BASS_SOUND, {BASS_LEVEL, BASS_TONE, BASS_GATE, BASS_DENSITY}},
     {"BASS RIFF 2/3", BASS_SOUND, {BASS_RIFF, BASS_SYNC, BASS_OCT, BASS_APPROACH}},
     {"BASS TONE 3/3", BASS_SOUND, {BASS_BRIGHT, BASS_ATTACK, BASS_RELEASE, -1}},
@@ -22,7 +22,8 @@ const JamPage jam_pages[EDIT_PAGES] = {
     LANE_PAGE("SNARE 3/6", SNARE),
     LANE_PAGE("OPEN HAT 4/6", OPEN_HAT),
     LANE_PAGE("CLOSED HAT 5/6", CLOSED_HAT),
-    LANE_PAGE("CLAP 6/6", CLAP)};
+    LANE_PAGE("CLAP 6/6", CLAP),
+    [LD_TIMING] = {"LEAD TIMING 6/6", LEAD_SOUND, {LEAD_REPEAT,-1,-1,-1}}};
 
 int jam_page_control(int page, int knob) {
     if ((unsigned)page >= EDIT_PAGES || knob < -1 || knob > 3)
@@ -87,6 +88,10 @@ const char *jam_control_choice(int k, int v) {
         return "";
     if (k == KEY_SOUND || k == PING_SOUND || k == LEAD_SOUND)
         return keys[v];
+    if (k == LEAD_REPEAT) {
+        static const char *const repeat[] = {"1/2x","1x","2x"};
+        return repeat[v];
+    }
     if (k == BASS_SOUND)
         return bass[v];
     if (k == KEY_ANSWER)
