@@ -116,7 +116,24 @@ static void capture_slot(int slot) {
     }
 }
 
+typedef struct { uint32_t time; int direction; } KnobTurn;
+static KnobTurn turns[4];
+
+static int knob_delta(int knob, int delta) {
+    KnobTurn *turn = &turns[knob];
+    uint32_t now = plat_ms(), elapsed = now - turn->time;
+    int direction = delta > 0 ? 1 : -1;
+    int factor = 1;
+    if (turn->direction == direction && elapsed < 180) {
+        unsigned per_detent = elapsed / (unsigned)(direction * delta);
+        factor = per_detent <= 45 ? 4 : per_detent <= 100 ? 2 : 1;
+    }
+    *turn = (KnobTurn){now, direction};
+    return factor * delta;
+}
+
 static void ui_input_only(void) {
+    int old_page = page, old_editor = part_editor;
     uint32_t held = plat_buttons(), keys = plat_keys();
     uint32_t buttons = held & ~last_buttons, down = keys & ~last_keys;
     last_buttons = held;
@@ -229,9 +246,13 @@ static void ui_input_only(void) {
         jam_part_knob(k,jam_part_value(k)+algorithm);
     }
     for (int i = 0; i < 4; ++i) {
+        if (page != old_page || part_editor != old_editor) turns[i].direction = 0;
         int delta = plat_enc(EN_K1 + i);
         int k = part_page() ? jam_page_control(part_editor,i) : pages[page].knobs[i];
         if (!delta || k < 0) continue;
+        if (part_page() ? jam_part_max(k) - jam_control_min(k) >= 32 :
+            page == PAGE_SCALE ? k == G_TEMPO : page != PAGE_PROGRESSION)
+            delta = knob_delta(i, delta);
         if (page == PAGE_PROGRESSION && k == SLOT_KNOB) {
             int slot = edit_slot + delta;
             edit_slot = slot < 0 ? 0 : slot > 3 ? 3 : slot;
@@ -251,6 +272,7 @@ static void ui_init(void) {
     last_keys = plat_keys();
     page = PAGE_JAM;
     edit_slot = 0;
+    for (int i=0; i<4; ++i) turns[i].direction = 0;
     message[0] = 0;
     lcd_fill(0, 0, 240, 240, C_BLACK);
 }

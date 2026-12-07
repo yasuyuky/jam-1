@@ -193,6 +193,34 @@ static void check_part_pages(void) {
         assert(b->events[j++].part != KEYS);
 }
 
+static void turn_knob(int knob, int delta, unsigned elapsed) {
+    now_ms += elapsed;
+    enc_acc[EN_K1 + knob] = delta;
+    ui_input_only();
+}
+
+static void check_knob_speed(void) {
+    jam_init();
+    ui_init();
+    turn_knob(0,1,500);
+    turn_knob(0,1,220);
+    assert(jam_knobs[PULSE] == 34);
+    turn_knob(0,1,80);
+    turn_knob(0,1,30);
+    assert(jam_knobs[PULSE] == 40);
+    turn_knob(1,1,10);
+    turn_knob(0,-1,10);
+    assert(jam_knobs[ENERGY] == 73 && jam_knobs[PULSE] == 39);
+    turn_knob(0,-1,220);
+    assert(jam_knobs[PULSE] == 38);
+    tap_button(B_HOME);
+    turn_knob(0,-1,10);
+    assert(jam_set.bpm == 103);
+    turn_knob(2,1,20);
+    turn_knob(2,1,20);
+    assert(jam_set.harmony.scale == LYDIAN_SCALE);
+}
+
 static void check_harmony(void) {
     jam_init();
     ui_init();
@@ -1021,6 +1049,7 @@ int main(int argc, char **argv) {
         check_boundaries();
         check_phrase_hold();
         check_part_pages();
+        check_knob_speed();
         check_harmony();
         check_ping_harmony();
         check_custom_scale();
