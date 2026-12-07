@@ -499,3 +499,32 @@ test("repeat settings round-trip without changing a legacy lead recipe",()=>{
   reopened.jam_part_knob(repeat,1);
   assert.deepEqual(snapshot(reopened),legacy);
 });
+
+test("progression rolls offer distinct cadences and preserve written and held bars",()=>{
+  const c=browserEngine(), roots=()=>Array.from({length:4},(_,i)=>c.jam_chord_info(i)&15);
+  c.jam_global_edit(1,0,0);
+  c.jam_global_edit(2,0,0);
+  for(let i=0;i<4;i++) c.jam_global_edit(4,i,0);
+  const patterns=new Set();
+  for(let i=0;i<24;i++) {
+    c.jam_generate(1);
+    patterns.add(roots().join(","));
+  }
+  assert(patterns.size>=12);
+  assert(patterns.has("0,7,9,5") && patterns.has("2,7,0,0"));
+  c.jam_global_edit(2,0,10); // Ryukyu
+  c.jam_global_edit(5,1,3);
+  c.jam_global_edit(4,2,2);
+  const written=c.jam_chord_info(1);
+  for(let i=0;i<24;i++) {
+    c.jam_generate(1);
+    assert.equal(c.jam_chord_info(1),written);
+    assert.equal(c.jam_chord_info(2),written);
+    for(const slot of [0,3]) assert(c.jam_edit_mask() & (1<<roots()[slot]));
+  }
+  const reopened=browserEngine();
+  assert.equal(load(reopened,snapshot(c)),1);
+  c.jam_generate(1);
+  reopened.jam_generate(1);
+  assert.deepEqual(snapshot(c),snapshot(reopened));
+});
