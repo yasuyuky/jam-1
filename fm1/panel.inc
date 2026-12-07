@@ -4,7 +4,7 @@
 
 enum { JAM_STORE = 0x4a31 };
 static uint8_t file_buffer[MAX_FILE] JAM_POOL;
-enum { PAGE_JAM, PAGE_SCALE, PAGE_PROGRESSION, PAGE_CHORD, PAGE_PINGS, PAGE_BASS, PAGE_DRUMS, PAGE_SET };
+enum { PAGE_JAM, PAGE_SCALE, PAGE_PROGRESSION, PAGE_MIXER, PAGE_CHORD, PAGE_PINGS, PAGE_BASS, PAGE_DRUMS, PAGE_SET };
 static int page, part_editor, edit_slot, show_load;
 static const char *const pitch_names[] = {"C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"};
 static const char *const scales[] = {"MAJOR","MINOR","DORIAN","MIXO","LYDIAN","PHRYG","LOCR","MAJ PENT","MIN PENT","CUSTOM","RYUKYU"};
@@ -27,9 +27,10 @@ static const struct {
     const char *title;
     int button, knobs[4];
 } pages[] = {
-    [PAGE_JAM] = {"GROOVE 1/3", B_HOME, {PULSE, ENERGY, VARY, ECHO}},
-    [PAGE_SCALE] = {"SCALE 2/3", B_HOME, {G_TEMPO,G_ROOT,G_SCALE,G_SWING}},
-    [PAGE_PROGRESSION] = {"PROGRESSION 3/3", B_HOME, {SLOT_KNOB,G_SLOT_TYPE,G_QUALITY,G_EXTENSION}},
+    [PAGE_JAM] = {"GROOVE 1/4", B_HOME, {PULSE, ENERGY, VARY, ECHO}},
+    [PAGE_SCALE] = {"SCALE 2/4", B_HOME, {G_TEMPO,G_ROOT,G_SCALE,G_SWING}},
+    [PAGE_PROGRESSION] = {"PROGRESSION 3/4", B_HOME, {SLOT_KNOB,G_SLOT_TYPE,G_QUALITY,G_EXTENSION}},
+    [PAGE_MIXER] = {"MIXER", B_HOME, {0}},
     [PAGE_CHORD] = {"CHORD", B_ENV, {0}},
     [PAGE_PINGS] = {"PINGS", B_ARP, {0}},
     [PAGE_BASS] = {"BASS", B_LFO, {0}},
@@ -37,7 +38,7 @@ static const struct {
     [PAGE_SET] = {"SET", B_EDIT, {PULSE, ENERGY, VARY, ECHO}}
 };
 static const int overview[] = {[PAGE_CHORD]=CH_OV,[PAGE_PINGS]=LD_PHRASE,[PAGE_BASS]=BA_OV,[PAGE_DRUMS]=DR_KIT};
-static int part_page(void) { return page >= PAGE_CHORD && page <= PAGE_DRUMS; }
+static int part_page(void) { return page >= PAGE_MIXER && page <= PAGE_DRUMS; }
 static int lead_page(void) { return page == PAGE_PINGS && (part_editor <= LD_MIX || part_editor == LD_TIMING); }
 static int ending_edit;
 static int drum_lane(void) { return part_editor - DR_KICK; }
@@ -117,7 +118,7 @@ static void capture_slot(int slot) {
 }
 
 typedef struct { uint32_t time; int direction; } KnobTurn;
-static KnobTurn turns[4];
+static KnobTurn turns[5];
 
 static int knob_delta(int knob, int delta) {
     KnobTurn *turn = &turns[knob];
@@ -167,8 +168,10 @@ static void ui_input_only(void) {
                 page = p;
             }
     }
-    if (buttons & (1u << B_HOME))
-        page = page == PAGE_JAM ? PAGE_SCALE : page == PAGE_SCALE ? PAGE_PROGRESSION : PAGE_JAM;
+    if (buttons & (1u << B_HOME)) {
+        page = page < PAGE_MIXER ? page+1 : PAGE_JAM;
+        if (page == PAGE_MIXER) part_editor = GLOBAL_MIX;
+    }
     if (buttons & (1u << B_SEL)) {
         if (page == PAGE_JAM) {
             int band = !!(held & (1u << B_EDIT));
@@ -244,13 +247,14 @@ static void ui_input_only(void) {
                     show_result(rc);
             }
         }
+    if (page != old_page || part_editor != old_editor)
+        for (int i=0; i<5; ++i) turns[i].direction = 0;
     int algorithm = plat_enc(EN_ALGO);
     if (algorithm && part_page()) {
         int k = jam_page_control(part_editor,-1);
-        jam_part_knob(k,jam_part_value(k)+algorithm);
+        jam_part_knob(k,jam_part_value(k)+(page == PAGE_MIXER ? knob_delta(4,algorithm) : algorithm));
     }
     for (int i = 0; i < 4; ++i) {
-        if (page != old_page || part_editor != old_editor) turns[i].direction = 0;
         int delta = plat_enc(EN_K1 + i);
         int k = part_page() ? jam_page_control(part_editor,i) : pages[page].knobs[i];
         if (!delta || k < 0) continue;
@@ -276,7 +280,7 @@ static void ui_init(void) {
     last_keys = plat_keys();
     page = PAGE_JAM;
     edit_slot = 0;
-    for (int i=0; i<4; ++i) turns[i].direction = 0;
+    for (int i=0; i<5; ++i) turns[i].direction = 0;
     message[0] = 0;
     lcd_fill(0, 0, 240, 240, C_BLACK);
 }
@@ -319,7 +323,15 @@ static void draw_pattern(void) {
     static const char *const drums[] = {"K","S","OH","CH","CL"};
     cv_begin(240,66,C_BLACK);
     int step = jam_playing ? jam_tick/24 : -1;
-    if (page == PAGE_DRUMS) {
+    if (page == PAGE_MIXER) {
+        for (int i=0; i<5; ++i) {
+            int k = MIX_DRUMS+i, value = jam_part_value(k), x = 48*i;
+            int h = value*40/127;
+            cv_rect(x+17,0,14,40,C_LINE);
+            if (h) cv_rect(x+17,40-h,14,h,C_HI);
+            cv_text(x+4,44,&FONT_S,jam_control_name(k),C_WHITE);
+        }
+    } else if (page == PAGE_DRUMS) {
         for (int l=0; l<LANES; ++l) {
             int y = 1+13*l, pins = jam_drum_mask(l,2), hits = jam_drum_mask(l,3);
             int heard = jam_drum_mask(l,0), preview = jam_drum_mask(l,1);
@@ -431,7 +443,11 @@ static void ui_frame(void) {
         cv_blit(0,52);
     } else draw_pattern();
     const char *status = "";
-    if (part_page()) {
+    char ping_level[] = "ALGO: PINGS 127";
+    if (page == PAGE_MIXER) {
+        fmt_int(ping_level+12,jam_part_value(MIX_PINGS));
+        status = ping_level;
+    } else if (part_page()) {
         int k = jam_page_control(part_editor,-1);
         status = jam_control_choice(k,jam_part_value(k));
         if (page == PAGE_DRUMS && part_editor == DR_KIT && jam_kit_custom())
@@ -502,6 +518,7 @@ static void ui_frame(void) {
     } else
         draw_text_box(0, 212, 240, &FONT_S,
                       message[0] && plat_ms() - message_ms < 2600 ? message
+                      : page == PAGE_MIXER ? "0: MUTE   127: FULL"
                       : jam_mode != JAM_LIVE && part_page() ? "EDITS: NEXT LIVE"
                       : (page == PAGE_PROGRESSION || page == PAGE_SCALE) && jam_harmony_pending()
                         ? (jam_mode == JAM_LIVE ? "EDITS: NEXT PHRASE" : "EDITS: NEXT LIVE")

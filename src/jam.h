@@ -21,7 +21,7 @@ enum { PATCH_BELL = 8, PATCH_REED, PATCH_MALLET, PATCH_RUBBER };
 enum { KICK, SNARE, OPEN_HAT, CLOSED_HAT, CLAP, LANES };
 enum { L_DENSITY, L_ACCENT, L_VAR, L_LEVEL, L_SOUND, L_PARAMS };
 enum { CH_OV, CH_VOICING, CH_TONE, LD_PHRASE, LD_MIX, PI_OV, PI_RHYTHM, PI_TONE, BA_OV, BA_RIFF, BA_TONE,
-       DR_KIT, DR_KICK, DR_SNARE, DR_OPEN, DR_CLOSED, DR_CLAP, LD_TIMING, EDIT_PAGES };
+       DR_KIT, DR_KICK, DR_SNARE, DR_OPEN, DR_CLOSED, DR_CLAP, LD_TIMING, GLOBAL_MIX, EDIT_PAGES };
 typedef struct { const char *name; int sound, controls[4]; } JamPage;
 extern const JamPage jam_pages[EDIT_PAGES];
 int jam_page_control(int page, int knob);

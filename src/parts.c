@@ -23,7 +23,8 @@ const JamPage jam_pages[EDIT_PAGES] = {
     LANE_PAGE("OPEN HAT 4/6", OPEN_HAT),
     LANE_PAGE("CLOSED HAT 5/6", CLOSED_HAT),
     LANE_PAGE("CLAP 6/6", CLAP),
-    [LD_TIMING] = {"LEAD TIMING 6/6", LEAD_SOUND, {LEAD_REPEAT,-1,-1,-1}}};
+    [LD_TIMING] = {"LEAD TIMING 6/6", LEAD_SOUND, {LEAD_REPEAT,-1,-1,-1}},
+    [GLOBAL_MIX] = {"MIXER 4/4", MIX_PINGS, {MIX_DRUMS,MIX_BASS,MIX_CHORD,MIX_LEAD}}};
 
 int jam_page_control(int page, int knob) {
     if ((unsigned)page >= EDIT_PAGES || knob < -1 || knob > 3)

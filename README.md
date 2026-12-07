@@ -32,7 +32,7 @@ The Mac workflow has been tested in Chrome on both an emulated and a physical FM
 
 | Button | Repeated presses | ALGORITHM |
 | --- | --- | --- |
-| HOME | Global Groove → Scale → Progression | |
+| HOME | Global Groove → Scale → Progression → Mixer | Pings level on Mixer |
 | ENV | Chord → Voicing → Tone | Chord instrument |
 | ARP | Lead Phrase → Lead Mix → Pings → Ping Rhythm → Ping Tone → Lead Timing | Lead or Pings sound |
 | LFO | Bass → Riff → Tone | Bass instrument |
@@ -52,6 +52,8 @@ Entering a part opens its first page. Read the four knob faces left to right for
 | EDIT + SEQ | Open Set while stopped | Return to Groove while stopped |
 | SAVE | Save takes, order and editor settings while stopped | Same |
 | GLO | Show peak audio load, underruns and panel frames per second | Same |
+
+On **Global Mixer**, K1–K4 balance Drums, Bass, Chord and Lead. Turn ALGORITHM for Pings. Each level runs from 0 (muted) to 127 (full). The mix applies immediately to Live, locked parts, takes and the set order. Existing echoes ring out. Saving the set keeps the mix, so you can rebalance the original takes later.
 
 HOME changes the editor and preserves the transport and its selected source. The Groove knobs control Pulse, Energy, Vary and Echo. A capture marked with an asterisk is in RAM. Each take holds up to 512 events at 96 ticks per quarter note. The order holds up to 32 entries.
 

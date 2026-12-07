@@ -908,9 +908,16 @@ static void check_navigation(void) {
                 assert(part_editor == (p == 1 && n == 5 ? LD_TIMING : starts[p] + n % count));
             }
         }
-        for (int global = 0; global < 3; ++global) {
+        for (int global = 0; global < 4; ++global) {
             tap_button(B_HOME);
             assert(page == global);
+            if (page == PAGE_MIXER) {
+                for (int i=0; i<4; ++i) enc_acc[EN_K1+i] = -1-i;
+                enc_acc[EN_ALGO] = -5;
+                ui_input_only();
+                for (int i=0; i<5; ++i) assert(jam_part_value(MIX_DRUMS+i)==126-i);
+                for (int i=0; i<5; ++i) jam_part_knob(MIX_DRUMS+i,127);
+            }
         }
         assert(jam_mode == mode && jam_source == source && jam_pending == pending &&
                jam_locks == locks && jam_playing == !!test && jam_tick == tick);
