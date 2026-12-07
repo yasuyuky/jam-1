@@ -54,13 +54,13 @@ static const Control controls[LANE_BASE] = {
     [BASS_SYNC] = {"Sync", 0, 0, 3},          [BASS_OCT] = {"Octave", 1, 0, 2},
     [BASS_APPROACH] = {"Approach", 0, 0, 2},  [BASS_BRIGHT] = {"Bright", 64, 0, 127},
     [BASS_ATTACK] = {"Attack", 0, 0, 127},    [BASS_RELEASE] = {"Release", 0, 0, 127},
-    [KIT_SOUND] = {"Kit", 0, 0, 3},           [KIT_DENSITY] = {"Density", 64, 0, 127},
+    [KIT_SOUND] = {"Kit", 0, 0, 4},           [KIT_DENSITY] = {"Density", 64, 0, 127},
     [KIT_ACCENT] = {"Accent", 64, 0, 127},    [KIT_VAR] = {"Vary", 32, 0, 127}};
 static const Control lane_controls[L_PARAMS] = {{"Density", 64, 0, 127},
                                                 {"Accent", 64, 0, 127},
                                                 {"Vary", 32, 0, 127},
                                                 {"Level", 100, 0, 127},
-                                                {"Sound", 0, 0, 3}};
+                                                {"Sound", 0, 0, 4}};
 static const Control *control_at(int k) {
     static const Control lead[] = {
         {"Range",1,1,3}, {"Leap",48,0,127}, {"Length",76,1,127}, {"Rest",80,0,127},
@@ -77,7 +77,7 @@ int jam_control_min(int k) { return (unsigned)k < PART_CONTROLS ? control_at(k)-
 const char *jam_control_choice(int k, int v) {
     static const char *const keys[] = {"Auto", "Clav", "EP", "Organ", "Synth", "Bell", "Reed", "Mallet"};
     static const char *const bass[] = {"Finger", "Pick", "Sub", "Rubber"};
-    static const char *const kit[] = {"Studio", "Deep", "Tight", "Dust"};
+    static const char *const kit[] = {"Studio", "Deep", "Tight", "Dust", "Metal"};
     static const char *const answers[] = {"Off", "Auto", "More", "Most"};
     static const char *const divs[] = {"1/2", "1/4", "1/8"};
     static const char *const octaves[] = {"-1", "0", "+1"};

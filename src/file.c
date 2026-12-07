@@ -241,7 +241,7 @@ int jam_decode(const uint8_t *p, unsigned size, JamSet *out) {
             }
             if (!valid_chord(bar->harmony, max_quality) || !keys_patch(bar->ping_patch, out->version) ||
                 bar->key_root > 11 || bar->scale > max_scale || bar->legacy_drums > 1 || (bar->lead.patch && !keys_patch(bar->lead.patch, out->version))) return 0;
-            for (int i=0; i<LANES; ++i) if (bar->kit[i] > 3) return 0;
+            for (int i=0; i<LANES; ++i) if (bar->kit[i] > jam_part_max(KIT_SOUND)) return 0;
         }
     }
     return off == end;

@@ -100,8 +100,8 @@ void jam_note(const JamEvent *e, const JamBar *bar) {
         v->step = (e->note == 36 ? 49.0f : 180.0f) / RATE;
         v->decay = e->note == 46 ? 0.99963f : e->note == 42 ? 0.9981f : 0.99945f;
         if (kit) {
-            const float pitch_ratio[] = {1.0f,0.74f,1.38f,0.93f};
-            const float decay_ratio[] = {1.0f,0.76f,1.7f,1.15f};
+            const float pitch_ratio[] = {1.0f,0.74f,1.38f,0.93f,1.85f};
+            const float decay_ratio[] = {1.0f,0.76f,1.7f,1.15f,1.35f};
             v->step *= pitch_ratio[kit];
             v->decay = 1.0f-(1.0f-v->decay)*decay_ratio[kit];
         }
@@ -127,6 +127,7 @@ static float sample(Voice *v) {
             s = hiss * (0.25f + 0.18f*wave(4*p));
         else
             s = hiss * 0.20f;
+        if (v->patch == 4) s = 0.62f*s + 0.12f*wave(5*p)*wave(7*p);
         if (v->patch == 3) s = 0.7f*s + 0.06f*wave(7*p);
         v->phase += v->step * (1.0f + 4.0f * v->envelope * v->envelope);
     } else {
