@@ -98,6 +98,32 @@ static double keys_brightness(int patch, int tone) {
     return differences / energy;
 }
 
+static void check_mixer_audio(void) {
+    const uint8_t parts[] = {DRUMS,BASS,KEYS,LEAD,KEYS};
+    for (int ch=0; ch<5; ++ch) {
+        jam_init();
+        JamBar bar = {.patch={0,1,2}, .level={100,100,100}, .lead={3,100,78,0},
+                      .ping_patch=3, .ping_level=100};
+        JamEvent e = {.part=parts[ch], .note=ch==0 ? 36 : 60, .length=BAR, .velocity=100, .ping=ch==4};
+        jam_sound_bar(&bar);
+        jam_note(&e,&bar);
+        int32_t audio[512];
+        for (int i=0; i<5; ++i) jam_part_knob(MIX_DRUMS+i,i==ch ? 127 : 0);
+        jam_render(audio,256,4096);
+        int audible=0;
+        for (int i=128; i<512; ++i) audible |= audio[i]!=0;
+        assert(audible);
+        jam_part_knob(MIX_DRUMS+ch,0);
+        jam_render(audio,256,4096);
+        for (int i=128; i<512; ++i) assert(!audio[i]);
+        jam_part_knob(MIX_DRUMS+ch,64);
+        jam_render(audio,256,4096);
+        audible=0;
+        for (int i=128; i<512; ++i) audible |= audio[i]!=0;
+        assert(audible);
+    }
+}
+
 static void check_part_pages(void) {
     jam_init();
     ui_init();
@@ -1093,6 +1119,7 @@ int main(int argc, char **argv) {
         check_boundaries();
         check_phrase_hold();
         check_part_pages();
+        check_mixer_audio();
         check_knob_speed();
         check_harmony();
         check_ping_harmony();

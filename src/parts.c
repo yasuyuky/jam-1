@@ -63,12 +63,13 @@ static const Control lane_controls[L_PARAMS] = {{"Density", 64, 0, 127},
                                                 {"Level", 100, 0, 127},
                                                 {"Sound", 0, 0, 4}};
 static const Control *control_at(int k) {
-    static const Control lead[] = {
+    static const Control performance[] = {
         {"Range",1,1,3}, {"Leap",48,0,127}, {"Length",76,1,127}, {"Rest",80,0,127},
         {"Level",96,0,127}, {"Bright",88,0,127}, {"Register",1,0,2}, {"Echo",24,0,127},
-        {"Sound",4,1,SOUND_MALLET}, {"Lead",0,0,1}, {"Repeat",REPEAT_NORMAL,REPEAT_HALF,REPEAT_DOUBLE}
+        {"Sound",4,1,SOUND_MALLET}, {"Lead",0,0,1}, {"Repeat",REPEAT_NORMAL,REPEAT_HALF,REPEAT_DOUBLE},
+        {"Drums",127,0,127}, {"Bass",127,0,127}, {"Chord",127,0,127}, {"Lead",127,0,127}, {"Pings",127,0,127}
     };
-    if (k >= LEAD_RANGE) return &lead[k - LEAD_RANGE];
+    if (k >= LEAD_RANGE) return &performance[k - LEAD_RANGE];
     return k < LANE_BASE ? &controls[k] : &lane_controls[(k - LANE_BASE) % L_PARAMS];
 }
 const char *jam_control_name(int k) { return (unsigned)k < PART_CONTROLS ? control_at(k)->name : ""; }

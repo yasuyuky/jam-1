@@ -4,7 +4,7 @@ enum { RATE = 44100, VOICES = 16, DELAY = 32768 };
 typedef struct {
     float phase, step, envelope, decay, color, brightness, attack, attack_rate, release_rate;
     unsigned gate;
-    uint8_t part, patch, note, ping;
+    uint8_t part, patch, note, ping, bus;
 } Voice;
 
 static Voice voices[VOICES], lead_voice;
@@ -12,6 +12,8 @@ static float pitch[128], sine[256];
 static int16_t delay[DELAY] JAM_POOL;
 static unsigned delay_pos, delay_time, clock_phase;
 static float echo, ping_echo, lead_echo;
+enum { MIX_CHANNELS = MIX_PINGS - MIX_DRUMS + 1 };
+static float mix_gain[MIX_CHANNELS];
 static uint32_t noise;
 
 void jam_audio_clock_reset(void) { clock_phase = RATE * 60u; }
@@ -34,6 +36,7 @@ void jam_sound_init(void) {
     for (int i = 0; i < VOICES; ++i)
         voices[i] = (Voice){0};
     lead_voice = (Voice){0};
+    for (int i=0; i<MIX_CHANNELS; ++i) mix_gain[i] = 1;
     delay_pos = 0;
     noise = 7;
 }
@@ -78,6 +81,7 @@ void jam_note(const JamEvent *e, const JamBar *bar) {
                  .part = e->part,
                  .patch = lead ? bar->lead.patch : ping ? bar->ping_patch : bar->patch[e->part],
                  .ping = ping,
+                 .bus = lead ? MIX_LEAD-MIX_DRUMS : ping ? MIX_PINGS-MIX_DRUMS : e->part,
                  .note = e->note,
                  .color = tone / 127.0f,
                  .brightness = 1.0f + (tone - 78) / 90.0f,
@@ -188,7 +192,20 @@ static int32_t pcm(float sample_value, unsigned gain) {
 }
 
 void jam_render(int32_t *stereo, unsigned frames, unsigned gain) {
+    if (!frames) return;
+    /* A short ramp keeps fader moves quiet on notes that are already sounding. */
+    float target[MIX_CHANNELS], increment[MIX_CHANNELS];
+    unsigned ramp = frames < 64 ? frames : 64;
+    int moving = 0;
+    for (int ch=0; ch<MIX_CHANNELS; ++ch) {
+        target[ch] = jam_set.parts[MIX_DRUMS+ch] / 127.0f;
+        increment[ch] = (target[ch]-mix_gain[ch]) / ramp;
+        moving |= target[ch] != mix_gain[ch];
+    }
     for (unsigned i = 0; i < frames; ++i) {
+        if (moving && i < ramp)
+            for (int ch=0; ch<MIX_CHANNELS; ++ch)
+                mix_gain[ch] = i+1 == ramp ? target[ch] : mix_gain[ch]+increment[ch];
         if (jam_playing) {
             if (clock_phase >= RATE * 60u) {
                 clock_phase -= RATE * 60u;
@@ -198,7 +215,7 @@ void jam_render(int32_t *stereo, unsigned frames, unsigned gain) {
         }
         float dry = 0, keys = 0, pings = 0;
         for (int j = 0; j < VOICES; ++j) {
-            float s = sample(&voices[j]);
+            float s = sample(&voices[j]) * mix_gain[voices[j].bus];
             if (voices[j].ping) pings += s;
             else if (voices[j].part == KEYS)
                 keys += s;
@@ -208,7 +225,7 @@ void jam_render(int32_t *stereo, unsigned frames, unsigned gain) {
         float wet = delay[(delay_pos - delay_time) & (DELAY - 1)] / 16384.0f;
         float send = keys * echo + pings * ping_echo + wet * 0.39f;
         if (lead_voice.envelope) {
-            float lead = sample(&lead_voice);
+            float lead = sample(&lead_voice) * mix_gain[MIX_LEAD-MIX_DRUMS];
             dry += lead;
             send += lead * lead_echo;
         }
