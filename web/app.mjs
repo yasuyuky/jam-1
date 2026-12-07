@@ -181,7 +181,8 @@ function drawPerformance() {
       if(note) {g.fillStyle="#201d1a";g.fillRect(i*w,62-(note-48)*0.78,w,4);}
     });
     g.fillStyle="#9e302e";
-    g.fillRect(endingEdit?200:0,70,endingEdit?200:400,3);
+    for(let bar=0;bar<4;bar++)
+      if(!endingEdit || (visual.endingBars & (1<<bar))) g.fillRect(bar*16*w,70,16*w,3);
     if(step>=0) {g.fillStyle="#288080";g.fillRect((visual.slot*16+step)*w,0,2,67);}
   }
   if(!el("pitchStrip").hidden) {

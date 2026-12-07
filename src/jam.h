@@ -127,6 +127,7 @@ void jam_lead_plan(JamLeadPhrase *phrase, const JamSet *set, const JamTake *keys
 void jam_lead_generate(int ending_only);
 void jam_lead_contour(uint8_t cells[64]);
 uint8_t *jam_lead_view(void);
+int jam_lead_ending_bars(void);
 int jam_lead_enabled(void);
 void jam_lead_toggle(void);
 int jam_chord_info(int slot); /* 0..3 preview slots, -1 sounding chord */

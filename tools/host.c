@@ -810,7 +810,12 @@ static void check_lead_repeat(void) {
         for (int i=0; i<4; ++i) jam_global_edit(G_SLOT_TYPE,i,HOLD);
         logged = 0;
         jam_start(JAM_LIVE);
-        ticks(2*period+1);
+        ticks(1);
+        int ends = repeat == REPEAT_HALF ? 10 : repeat == REPEAT_DOUBLE ? 0 : 12;
+        assert(jam_lead_ending_bars()==ends);
+        ticks(PHRASE);
+        assert(jam_lead_ending_bars()==(repeat == REPEAT_DOUBLE ? 15 : ends));
+        ticks(2*period-PHRASE);
         unsigned seen = 0;
         for (unsigned i=0; i<logged && logbook[i].tick<2u*period; ++i) {
             JamEvent e = logbook[i].e;

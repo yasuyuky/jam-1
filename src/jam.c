@@ -872,6 +872,14 @@ int jam_capture(int slot, uint32_t *at_bar) {
 
 int jam_lead_enabled(void) { return jam_set.parts[LEAD_ON]; }
 
+int jam_lead_ending_bars(void) {
+    int live = jam_playing && jam_mode == JAM_LIVE;
+    int repeat = live ? planned_repeat : jam_set.parts[LEAD_REPEAT];
+    if (repeat == REPEAT_HALF) return 0xa;
+    if (repeat == REPEAT_DOUBLE) return live && lead_window ? 0xf : 0;
+    return 0xc;
+}
+
 void jam_lead_contour(uint8_t cells[64]) {
     JamLeadPhrase preview;
     const JamTake *take = display_take();

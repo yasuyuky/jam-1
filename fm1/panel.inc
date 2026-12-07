@@ -356,7 +356,9 @@ static void draw_pattern(void) {
             if (notes[i]) cv_rect(x,56-(notes[i]-48)*3/4,right-x,3,C_HI);
             if (i==jam_phrase_slot()*16+step) cv_line(x,2,x,60,C_WHITE);
         }
-        cv_line(ending_edit ? 120 : 4,62,235,62,C_AMB);
+        int marked = ending_edit ? jam_lead_ending_bars() : 15;
+        for (int bar=0; bar<4; ++bar)
+            if (marked & (1<<bar)) cv_line(4+58*bar,62,61+58*bar,62,C_AMB);
     } else if (page == PAGE_PINGS || page == PAGE_BASS) {
         int row = page == PAGE_BASS ? 0 : 2;
         for (int i=0; i<16; ++i) {

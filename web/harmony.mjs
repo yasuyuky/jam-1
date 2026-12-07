@@ -128,7 +128,7 @@ export function harmonyEditor(edit,generate,toggleNote) {
 export function performanceView(c) {
   return {
     lead:Array.from(new Uint8Array(c.memory.buffer,c.jam_lead_view(),64)),
-    leadOn:Boolean(c.jam_lead_enabled()),slot:c.jam_phrase_slot(),
+    endingBars:c.jam_lead_ending_bars(),leadOn:Boolean(c.jam_lead_enabled()),slot:c.jam_phrase_slot(),
     customKit:Boolean(c.jam_kit_custom()),
     drums:Array.from({length:5},(_,lane)=>Array.from({length:4},(_,view)=>c.jam_drum_mask(lane,view))),
     pitches:Array.from({length:3},(_,part)=>Array.from({length:16},(_,step)=>c.jam_pitch_step(part,step)))
