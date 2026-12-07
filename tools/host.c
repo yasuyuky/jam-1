@@ -602,7 +602,7 @@ static void check_lead(void) {
     jam_part_knob(LEAD_REST,0);
     jam_part_knob(LEAD_LENGTH,127);
     JamLeadPhrase original, edited;
-    jam_lead_plan(&original,&jam_set,NULL,0);
+    jam_lead_plan(&original,&jam_set,NULL,0,0);
     assert(original.count == 10);
     assert(original.notes[4].note == original.notes[0].note && original.notes[5].note == original.notes[1].note);
     assert(original.notes[3].tick < 2*BAR && original.notes[3].tick+original.notes[3].length > 2*BAR);
@@ -616,7 +616,7 @@ static void check_lead(void) {
     assert(part_editor == LD_MIX);
     jam_lead_generate(1);
     assert(jam_set.opening==0 && jam_set.ending==2);
-    jam_lead_plan(&edited,&jam_set,NULL,0);
+    jam_lead_plan(&edited,&jam_set,NULL,0,0);
     assert(!memcmp(original.notes,edited.notes,4*sizeof(JamEvent)));
     ticks(2*BAR);
     assert(jam_capture(0,NULL)==JAM_OK);
@@ -646,7 +646,7 @@ static void check_lead(void) {
     jam_stop();
     jam_global_edit(G_ROOT,0,5);
     JamLeadPhrase transposed;
-    jam_lead_plan(&transposed,&jam_set,NULL,0);
+    jam_lead_plan(&transposed,&jam_set,NULL,0,0);
     for(int i=0;i<edited.count;++i) {
         JamEvent e=edited.notes[i];
         e.note+=5;
@@ -654,12 +654,12 @@ static void check_lead(void) {
     }
     JamTake keys = {0};
     for(int i=0;i<4;++i) keys.bars[i].harmony = (JamChord){0,ROOT_CHORD,TRIAD};
-    jam_lead_plan(&transposed,&jam_set,&keys,0);
+    jam_lead_plan(&transposed,&jam_set,&keys,0,0);
     assert(transposed.notes[6].note%12==0);
     jam_global_edit(G_SCALE,0,CUSTOM_SCALE);
     for(int i=1;i<12;++i)
         if (jam_edit_mask() & (1u<<i)) jam_toggle_scale_note((5+i)%12);
-    jam_lead_plan(&transposed,&jam_set,NULL,0);
+    jam_lead_plan(&transposed,&jam_set,NULL,0,0);
     unsigned octaves=0;
     for(int i=0;i<transposed.count;++i) {
         assert(transposed.notes[i].note%12==5 && transposed.notes[i].tick==edited.notes[i].tick);
@@ -685,7 +685,7 @@ static void check_motif_variations(void) {
             jam_part_knob(LEAD_LENGTH,seed&2 ? 127 : 1);
             JamLeadPhrase initial;
             jam_set.ending=0;
-            jam_lead_plan(&initial,&jam_set,NULL,0);
+            jam_lead_plan(&initial,&jam_set,NULL,0,0);
             int opening=0;
             while (opening<initial.count && initial.notes[opening].tick<2*BAR) ++opening;
             if (seed%5==2 && jam_scale_size(mask)>=3) {
@@ -696,7 +696,7 @@ static void check_motif_variations(void) {
             for (int ending=0; ending<8; ++ending) {
                 JamLeadPhrase answer;
                 jam_set.ending=ending;
-                jam_lead_plan(&answer,&jam_set,NULL,0);
+                jam_lead_plan(&answer,&jam_set,NULL,0,0);
                 assert(answer.count>opening && answer.count<=sizeof answer.notes/sizeof answer.notes[0]);
                 assert(!memcmp(initial.notes,answer.notes,opening*sizeof(JamEvent)));
                 assert(answer.notes[opening].tick>=2*BAR);
@@ -729,12 +729,12 @@ static void check_riff_cycle(void) {
             jam_part_knob(LEAD_LEAP,seed&2 ? 0 : 127);
             jam_part_knob(LEAD_REST,seed%3==0 ? 0 : seed%3==1 ? 64 : 127);
             JamLeadPhrase first;
-            jam_lead_plan(&first,&jam_set,NULL,0);
+            jam_lead_plan(&first,&jam_set,NULL,0,0);
             int reply=0;
             while (reply<first.count && first.notes[reply].tick<2*BAR) ++reply;
             for (unsigned stage=0; stage<4; ++stage) {
                 JamLeadPhrase p;
-                jam_lead_plan(&p,&jam_set,NULL,stage);
+                jam_lead_plan(&p,&jam_set,NULL,stage,stage);
                 assert(p.count>reply+2 && p.count<=12);
                 assert(!memcmp(p.notes,first.notes,reply*sizeof(JamEvent)));
                 for (int i=0; i<2; ++i) {
@@ -768,6 +768,50 @@ static void check_riff_cycle(void) {
                 }
             }
         }
+    }
+}
+
+static void check_lead_repeat(void) {
+    JamEvent reference[24];
+    unsigned count = 0;
+    const int modes[] = {REPEAT_NORMAL, REPEAT_HALF, REPEAT_DOUBLE};
+    for (unsigned m=0; m<3; ++m) {
+        int repeat = modes[m], period = (2 << repeat)*BAR;
+        jam_init();
+        jam_lead_toggle();
+        jam_knob(VARY,0);
+        jam_part_knob(LEAD_REPEAT,repeat);
+        for (int i=0; i<4; ++i) jam_global_edit(G_SLOT_TYPE,i,HOLD);
+        logged = 0;
+        jam_start(JAM_LIVE);
+        ticks(2*period+1);
+        unsigned seen = 0;
+        for (unsigned i=0; i<logged && logbook[i].tick<2u*period; ++i) {
+            JamEvent e = logbook[i].e;
+            if (e.part != LEAD) continue;
+            if (m==0 && logbook[i].tick<PHRASE) {
+                assert(count<24);
+                reference[count] = e;
+                reference[count++].tick = logbook[i].tick;
+            } else {
+                JamEvent ref = reference[seen % count];
+                assert(logbook[i].tick == seen/count*period + ref.tick*period/PHRASE);
+                assert(e.note == ref.note && e.velocity == ref.velocity);
+                assert(e.length == ref.length*period/PHRASE);
+            }
+            ++seen;
+        }
+        assert(count && seen==2*count);
+        assert(jam_capture(0,NULL)==JAM_OK);
+        const JamTake *take=jam_take(0);
+        unsigned captured=0;
+        for (unsigned i=0; i<take->count; ++i) {
+            JamEvent e=take->events[i];
+            if (e.part!=LEAD) continue;
+            assert(e.tick+e.length<=PHRASE);
+            ++captured;
+        }
+        assert(captured);
     }
 }
 
@@ -1057,6 +1101,7 @@ int main(int argc, char **argv) {
         check_lead();
         check_motif_variations();
         check_riff_cycle();
+        check_lead_repeat();
         check_groove_generate();
         check_borrowed_bass();
         check_drum_editor();

@@ -119,10 +119,10 @@ void jam_generate(int progression);
 /* Start bar of the new recipe, 0 for stopped Live, -1 on return to Live. */
 int jam_groove_generate(int band, int *start_bar);
 typedef struct {
-    JamEvent notes[12]; /* Two four-note statements, an echo and a three-note cadence. */
+    JamEvent notes[24]; /* Up to two twelve-note passes in a four-bar playback window. */
     uint8_t count;
 } JamLeadPhrase;
-void jam_lead_plan(JamLeadPhrase *phrase, const JamSet *set, const JamTake *keys, uint32_t variation);
+void jam_lead_plan(JamLeadPhrase *phrase, const JamSet *set, const JamTake *keys, uint32_t variation, uint32_t second_variation);
 void jam_lead_generate(int ending_only);
 void jam_lead_contour(uint8_t cells[64]);
 uint8_t *jam_lead_view(void);

@@ -27,7 +27,9 @@ static uint8_t live_root, bar_swing;
 
 static const JamTake *playing_take;
 static JamLeadPhrase lead_phrase;
-static uint32_t lead_until;
+static uint32_t lead_until, window_variation;
+static int lead_window, planned_repeat, double_pending;
+static unsigned lead_cursor;
 static uint8_t lead_locked;
 static uint32_t lead_opening, lead_ending;
 static uint8_t lead_motion, lead_cycle_active;
@@ -192,6 +194,7 @@ static void roll_drums(int lane) {
 }
 
 static void roll_lead(int ending_only) {
+    double_pending = 0;
     if (!ending_only) ++jam_set.opening;
     ++jam_set.ending;
     if (!ending_only || jam_set.version < 4) jam_require_version(RIFF_CYCLE_VERSION);
@@ -308,6 +311,7 @@ void jam_start(int mode) {
     jam_stop();
     filled = 0;
     next_tick = lead_until = 0;
+    double_pending = lead_window = 0;
     jam_bar = jam_tick = order_pos = phrase_bar = style = 0;
     bass_ending = RIFF_REPEAT;
     random_state = jam_set.seed;
@@ -393,10 +397,10 @@ static void plan_lead_space(const JamTake *take) {
     int n = first;
     lead_accents = 0;
     for (int step=0; step<16; ++step) {
-        int pos = phrase_bar*BAR + step*24 + (step%2 ? bar_swing : 0);
+        int pos = (lead_locked ? 0 : lead_window) + phrase_bar*BAR + step*24 + (step%2 ? bar_swing : 0);
         while (n >= 0 && n <= last && (notes[n].part != LEAD || notes[n].tick < pos)) ++n;
         int upcoming = n >= 0 && n <= last;
-        lead_room[step] = upcoming ? notes[n].tick-pos : last < 0 ? PHRASE : PHRASE-pos;
+        lead_room[step] = upcoming ? notes[n].tick-pos : last < 0 ? PHRASE : (lead_locked ? 0 : lead_window)+PHRASE-pos;
         if (upcoming && notes[n].tick == pos && (n == first || n == last))
             lead_accents |= 1u << step;
     }
@@ -431,8 +435,9 @@ static void bar_start(int cut) {
     newbar->count = newbar->overflow = newbar->ncarry = 0;
     int lock = !!(jam_locks & (1u << LEAD));
     newbar->cut = cut;
+    int retime = !phrase_bar && planned_repeat != jam_set.parts[LEAD_REPEAT];
     newbar->lead_cut = filled && jam_mode == JAM_LIVE && (lock != lead_locked ||
-        (!lock && live_parts[LEAD_ON] != jam_set.parts[LEAD_ON]));
+        (!lock && (retime || live_parts[LEAD_ON] != jam_set.parts[LEAD_ON])));
     if (newbar->lead_cut) {
         lead_until = 0;
         jam_release_lead();
@@ -468,9 +473,14 @@ static void bar_start(int cut) {
         live_root = jam_set.root;
         applied[PULSE] = jam_knobs[PULSE];
         applied[VARY] = jam_knobs[VARY];
-        unsigned pass = (jam_bar-1)/4;
-        unsigned variation = lead_variation(pass,applied[VARY]);
-        jam_lead_plan(&lead_phrase,&jam_set,(jam_locks & (1u<<KEYS)) ? take : 0,variation);
+        int repeat = jam_set.parts[LEAD_REPEAT];
+        planned_repeat = repeat;
+        unsigned pass = (jam_bar-1)/(2u << repeat);
+        lead_window = repeat == REPEAT_DOUBLE && double_pending && !cut ? PHRASE : 0;
+        double_pending = repeat == REPEAT_DOUBLE && !lead_window;
+        if (!lead_window) window_variation = lead_variation(pass,applied[VARY]);
+        unsigned second = repeat == REPEAT_HALF ? lead_variation(pass+1,applied[VARY]) : 0;
+        jam_lead_plan(&lead_phrase,&jam_set,(jam_locks & (1u<<KEYS)) ? take : 0,window_variation,second);
         if (applied[VARY]) {
             random_state = random_state * 1664525u + 1013904223u;
             unsigned roll = random_state >> 24;
@@ -605,13 +615,16 @@ static void bar_start(int cut) {
                 for (int l=0; l<LANES; ++l)
                     if (drum_notes[l] == e.note) bar_drums[l] |= 1u<<step;
         }
+    lead_cursor = 0;
+    while (lead_cursor < lead_phrase.count && lead_phrase.notes[lead_cursor].tick < lead_window + phrase_bar*BAR)
+        ++lead_cursor;
     if (jam_mode == JAM_LIVE) plan_lead_space(take);
     newbar->state = current;
     jam_sound_bar(&current);
     if (newbar->lead_cut && !cut) {
         const JamEvent *notes = lock && take ? take->events : lead_phrase.notes;
         int count = lock ? (take ? take->count : 0) : live_parts[LEAD_ON] ? lead_phrase.count : 0;
-        int pos = phrase_bar*BAR;
+        int pos = (lock ? 0 : lead_window) + phrase_bar*BAR;
         for (int n=0; n<count && notes[n].tick<pos; ++n) {
             JamEvent e = notes[n];
             if (e.part != LEAD || e.tick+e.length <= pos) continue;
@@ -653,15 +666,6 @@ static void play_step(int step) {
     const JamChord chord = (jam_locks & (1u<<KEYS)) ? jam_resolve(&live_harmony,live_root,phrase_bar) : current.harmony;
     const int root = 36 + chord.root + 12*(live_parts[BASS_OCT]-1);
     unsigned motif = live_harmony.melody, mask = jam_scale_mask(&live_harmony);
-    if (!lead_locked && live_parts[LEAD_ON]) {
-        int pos = phrase_bar*BAR + jam_tick;
-        for (int n=0; n<lead_phrase.count; ++n) {
-            JamEvent e = lead_phrase.notes[n];
-            if (e.tick != pos) continue;
-            e.note += 12*(live_parts[LEAD_REGISTER]-1);
-            sound_event(e);
-        }
-    }
     if (riff & accent) {
         int degree = step == 7 || step == 10 ? jam_chord_interval(chord, 2) : 0;
         if (motif && step && ((step + phrase_bar + motif) & 1))
@@ -786,6 +790,12 @@ void jam_clock(void) {
             sound_event(e);
     }
     if (jam_mode == JAM_LIVE) {
+        if (!lead_locked && live_parts[LEAD_ON] && lead_cursor < lead_phrase.count &&
+            lead_phrase.notes[lead_cursor].tick == lead_window + position) {
+            JamEvent e = lead_phrase.notes[lead_cursor++];
+            e.note += 12*(live_parts[LEAD_REGISTER]-1);
+            sound_event(e);
+        }
         int step = jam_tick / 24;
         if (jam_tick % 24 == ((step & 1) ? bar_swing : 0))
             play_step(step);
@@ -869,7 +879,7 @@ void jam_lead_contour(uint8_t cells[64]) {
         take = jam_take(jam_source);
     const JamLeadPhrase *phrase = &lead_phrase;
     if (!take && !jam_playing) {
-        jam_lead_plan(&preview,&jam_set,(jam_locks & (1u<<KEYS)) ? jam_take(jam_source) : 0,0);
+        jam_lead_plan(&preview,&jam_set,(jam_locks & (1u<<KEYS)) ? jam_take(jam_source) : 0,0,0);
         phrase = &preview;
     }
     const JamEvent *notes = take ? take->events : phrase->notes;
@@ -879,7 +889,8 @@ void jam_lead_contour(uint8_t cells[64]) {
     for (int i=0; i<count; ++i) {
         JamEvent e = notes[i];
         if (e.part != LEAD) continue;
-        for (int cell=e.tick/24; cell*24 < e.tick+e.length && cell<64; ++cell)
+        int start = (int)e.tick - (take || !jam_playing ? 0 : lead_window);
+        for (int cell=start > 0 ? start/24 : 0; cell*24 < start+e.length && cell<64; ++cell)
             cells[cell] = e.note+offset;
     }
 }

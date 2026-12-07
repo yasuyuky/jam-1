@@ -32,14 +32,26 @@ static int reflect(int degree, int ceiling) {
     return folded > ceiling ? 2*ceiling-folded : folded;
 }
 
-static void legacy_phrase(JamLeadPhrase *phrase, const JamSet *set, const JamTake *keys, uint32_t variation) {
+typedef struct { const JamTake *keys; int start_bar; } LeadBacking;
+
+static int repeat_ticks(int ticks, int repeat) {
+    if (repeat == REPEAT_HALF) return ticks/2;
+    return repeat == REPEAT_DOUBLE ? ticks*2 : ticks;
+}
+
+static JamChord backing_chord(const JamSet *set, LeadBacking backing, int step) {
+    int slot = (backing.start_bar + repeat_ticks(step,set->parts[LEAD_REPEAT])/16) % 4;
+    return backing.keys ? backing.keys->bars[slot].harmony : jam_resolve(&set->harmony,set->root,slot);
+}
+
+static void legacy_phrase(JamLeadPhrase *phrase, const JamSet *set, LeadBacking backing, uint32_t variation) {
     const uint8_t *p = set->parts;
     unsigned a = scramble(set->opening), b = scramble(set->ending + variation);
     unsigned mask = jam_scale_mask(&set->harmony);
     int size = jam_scale_size(mask), ceiling = size * p[LEAD_RANGE];
     int landing = 46 + 2*(b % 7);
     int octave = p[LEAD_RANGE] - (int)((b >> 16) % p[LEAD_RANGE]);
-    JamChord chord = keys ? keys->bars[landing/16].harmony : jam_resolve(&set->harmony,set->root,landing/16);
+    JamChord chord = backing_chord(set,backing,landing);
     int target = chord_degree(set,chord,octave*size - (int)((b>>5)%size),ceiling);
     int base = (1 + (a >> 8) % size) % (ceiling+1);
     int stride = 1 + p[LEAD_LEAP]*(1 + (int)((a>>16)%size))/64;
@@ -74,7 +86,7 @@ static void legacy_phrase(JamLeadPhrase *phrase, const JamSet *set, const JamTak
 }
 
 /* A repeated rhythm makes the riff identifiable even when its answer changes pitch. */
-static void riff_phrase(JamLeadPhrase *phrase, const JamSet *set, const JamTake *keys, unsigned variation) {
+static void riff_phrase(JamLeadPhrase *phrase, const JamSet *set, LeadBacking backing, unsigned variation) {
     static const uint8_t rhythms[][2] = {{6,10},{2,8},{4,10},{6,8}};
     const uint8_t *p = set->parts;
     unsigned a = scramble(set->opening), b = scramble(set->ending + variation);
@@ -96,8 +108,7 @@ static void riff_phrase(JamLeadPhrase *phrase, const JamSet *set, const JamTake 
     int last = reflect(middle + ((a & 0x80) ? -direction : direction)*stride,ceiling);
     if ((a & 0x30)==0x30) middle = base;
     int pivot_step = recall+rhythm[1];
-    JamChord chord = keys ? keys->bars[pivot_step/16].harmony
-                          : jam_resolve(&set->harmony,set->root,pivot_step/16);
+    JamChord chord = backing_chord(set,backing,pivot_step);
     int pivot = chord_degree(set,chord,last,ceiling);
 
     /* Land on the global tonic, or leave an occasional phrase open on the fourth.
@@ -166,7 +177,7 @@ static void voice_motif(const Motif *m, int base, int stretch, int ceiling, int 
 
 enum { STATEMENT, SUSTAIN, ANTICIPATE, RESOLVE };
 
-static void riff_answer(JamLeadPhrase *phrase, const JamSet *set, const JamTake *keys,
+static void riff_answer(JamLeadPhrase *phrase, const JamSet *set, LeadBacking backing,
                         int last_degree, unsigned stage) {
     unsigned b = scramble(set->ending), mask = jam_scale_mask(&set->harmony);
     int size = jam_scale_size(mask), range = set->parts[LEAD_RANGE];
@@ -190,7 +201,7 @@ static void riff_answer(JamLeadPhrase *phrase, const JamSet *set, const JamTake 
         lead_event(phrase,46,64,48+9+length,root+pitch(mask,size,open),103);
         return;
     }
-    JamChord chord = keys ? keys->bars[pivot/16].harmony : jam_resolve(&set->harmony,set->root,pivot/16);
+    JamChord chord = backing_chord(set,backing,pivot);
     int degree = chord_degree(set,chord,last_degree,size*range);
     lead_event(phrase,pivot,landing-4,9+length,root+pitch(mask,size,degree),94);
     if (stage == RESOLVE) {
@@ -204,7 +215,7 @@ static void riff_answer(JamLeadPhrase *phrase, const JamSet *set, const JamTake 
     }
 }
 
-static void develop_phrase(JamLeadPhrase *phrase, const JamSet *set, const JamTake *keys, unsigned variation) {
+static void develop_phrase(JamLeadPhrase *phrase, const JamSet *set, LeadBacking backing, unsigned variation) {
     unsigned a = scramble(set->opening);
     /* Consecutive SEL presses visit every figure; pitch and placement still vary by seed. */
     const Motif *m = &motifs[set->opening % (sizeof motifs / sizeof motifs[0])];
@@ -234,7 +245,7 @@ static void develop_phrase(JamLeadPhrase *phrase, const JamSet *set, const JamTa
         lead_event(phrase,echo,echo_end,hold,root+pitch(mask,size,degrees[1]),72);
 
     if (set->version != MOTIF_VERSION) {
-        riff_answer(phrase,set,keys,degrees[m->count-1],variation);
+        riff_answer(phrase,set,backing,degrees[m->count-1],variation);
         return;
     }
     unsigned b = scramble(set->ending+variation);
@@ -245,7 +256,7 @@ static void develop_phrase(JamLeadPhrase *phrase, const JamSet *set, const JamTa
     /* Keep the entire opening gate, even for an answer requested mid-sustain. */
     if (recall*24 < tail.tick+tail.length) recall = echo_end;
     int pivot_step = recall+m->offset[m->count-1]-m->offset[first];
-    JamChord chord = keys ? keys->bars[pivot_step/16].harmony : jam_resolve(&set->harmony,set->root,pivot_step/16);
+    JamChord chord = backing_chord(set,backing,pivot_step);
     int move = (b & 1) ? 2 : -2;
     int landing = pivot_step+8+2*((b>>12)%3);
     int target = size*(p[LEAD_RANGE]-(int)((b>>16)%p[LEAD_RANGE]));
@@ -271,10 +282,26 @@ static void develop_phrase(JamLeadPhrase *phrase, const JamSet *set, const JamTa
     lead_event(phrase,landing,64,reply == FRAGMENT ? short_gate : hold,root+pitch(mask,size,target),108);
 }
 
-void jam_lead_plan(JamLeadPhrase *phrase, const JamSet *set, const JamTake *keys, uint32_t variation) {
-    if (set->version == 4) legacy_phrase(phrase,set,keys,variation);
-    else if (set->version == RIFF_VERSION) riff_phrase(phrase,set,keys,variation);
-    else develop_phrase(phrase,set,keys,variation);
+static void plan_pass(JamLeadPhrase *phrase, const JamSet *set, LeadBacking backing, uint32_t variation) {
+    if (set->version == 4) legacy_phrase(phrase,set,backing,variation);
+    else if (set->version == RIFF_VERSION) riff_phrase(phrase,set,backing,variation);
+    else develop_phrase(phrase,set,backing,variation);
+    for (int i=0; i<phrase->count; ++i) {
+        JamEvent *e = &phrase->notes[i];
+        e->tick = backing.start_bar*BAR + repeat_ticks(e->tick,set->parts[LEAD_REPEAT]);
+        e->length = repeat_ticks(e->length,set->parts[LEAD_REPEAT]);
+        if (!e->length) e->length = 1;
+    }
+}
+
+void jam_lead_plan(JamLeadPhrase *phrase, const JamSet *set, const JamTake *keys,
+                   uint32_t variation, uint32_t second_variation) {
+    plan_pass(phrase,set,(LeadBacking){keys,0},variation);
+    if (set->parts[LEAD_REPEAT] == REPEAT_HALF) {
+        JamLeadPhrase second;
+        plan_pass(&second,set,(LeadBacking){keys,2},second_variation);
+        for (int i=0; i<second.count; ++i) phrase->notes[phrase->count++] = second.notes[i];
+    }
 }
 
 void jam_lead_toggle(void) { jam_part_knob(LEAD_ON,!jam_lead_enabled()); }
