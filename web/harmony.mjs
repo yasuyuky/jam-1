@@ -32,8 +32,10 @@ export function harmonyEditor(edit,generate,toggleNote) {
     const input=document.createElement(choices?"select":"input");
     input.setAttribute("aria-label",name);
     const output=document.createElement("output");
-    if(choices) choices.forEach((text,i)=>input.add(new Option(text,i)));
-    else {
+    if(choices) {
+      choices.forEach((text,i)=>input.add(new Option(text,i)));
+      if(choices===modes) input.append(input.options[customScale]);
+    } else {
       input.type="range";
       input.min=min;
       input.max=max;
@@ -85,7 +87,7 @@ export function harmonyEditor(edit,generate,toggleNote) {
       input.value=values[control];
       if(!choices) output.value=input.value;
       const min=Number(input.min)||0, max=choices?choices.length-1:Number(input.max);
-      input.parentElement.style.setProperty("--angle",((Number(input.value)-min)/(max-min)*270)+"deg");
+      input.parentElement.style.setProperty("--angle",((choices?input.selectedIndex:Number(input.value)-min)/(max-min)*270)+"deg");
     }
     slots.forEach((b,i)=>{
       b.textContent=(i+1)+" · "+chordName(h.chords[i])+" · "+types[h.slots[i][4]];
