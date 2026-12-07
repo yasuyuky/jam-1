@@ -135,6 +135,7 @@ static float sample(Voice *v) {
         if (v->part == BASS) {
             s = 0.34f * s + 0.12f * harmonic * v->color;
             if (v->patch == 6) s += 0.16f * (2*p-1) * v->envelope;
+            if (v->patch == PATCH_RUBBER) s = 0.37f*wave(1+p+0.24f*v->color*v->envelope*harmonic);
             if (v->patch == 7) s = 0.40f*wave(p) + 0.04f*harmonic*v->color;
         }
         else {

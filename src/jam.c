@@ -494,10 +494,10 @@ static void bar_start(int cut) {
     for (int k = 0; k < 4; ++k)
         current.knobs[k] = applied[k];
     static const uint8_t keys_patch[] = {0, 2, 3, 4, 5, PATCH_BELL, PATCH_REED, PATCH_MALLET};
+    static const uint8_t bass_patch[] = {1, 6, 7, PATCH_RUBBER};
     int auto_patch = applied[PULSE] >= 80 ? 5 : style == 2 ? 4 : applied[ENERGY] < 50 ? 3 : 2;
     current.patch[KEYS] = live_parts[KEY_SOUND] ? keys_patch[live_parts[KEY_SOUND]] : auto_patch;
-    int bass_sound = live_parts[BASS_SOUND];
-    current.patch[BASS] = bass_sound ? 5 + bass_sound : 1;
+    current.patch[BASS] = bass_patch[live_parts[BASS_SOUND]];
     current.bass_bright = live_parts[BASS_BRIGHT];
     current.lead = (JamLeadSound){keys_patch[live_parts[LEAD_SOUND]],live_parts[LEAD_LEVEL],
                                   live_parts[LEAD_BRIGHT],live_parts[LEAD_ECHO]};

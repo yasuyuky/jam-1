@@ -49,7 +49,7 @@ static const Control controls[LANE_BASE] = {
     [PING_GATE] = {"Gate", 28, 1, 96},        [PING_OCT] = {"Octave", 1, 0, 2},
     [PING_VAR] = {"Vary", 0, 0, 127},         [PING_TONE] = {"Bright", 78, 0, 127},
     [PING_ATTACK] = {"Attack", 0, 0, 127},    [PING_RELEASE] = {"Release", 0, 0, 127},
-    [BASS_SOUND] = {"Sound", 0, 0, 2},        [BASS_GATE] = {"Gate", 64, 1, 127},
+    [BASS_SOUND] = {"Sound", 0, 0, 3},        [BASS_GATE] = {"Gate", 64, 1, 127},
     [BASS_DENSITY] = {"Density", 64, 0, 127}, [BASS_RIFF] = {"Bars", 2, 1, 4},
     [BASS_SYNC] = {"Sync", 0, 0, 3},          [BASS_OCT] = {"Octave", 1, 0, 2},
     [BASS_APPROACH] = {"Approach", 0, 0, 2},  [BASS_BRIGHT] = {"Bright", 64, 0, 127},
@@ -76,7 +76,7 @@ int jam_control_min(int k) { return (unsigned)k < PART_CONTROLS ? control_at(k)-
 
 const char *jam_control_choice(int k, int v) {
     static const char *const keys[] = {"Auto", "Clav", "EP", "Organ", "Synth", "Bell", "Reed", "Mallet"};
-    static const char *const bass[] = {"Finger", "Pick", "Sub"};
+    static const char *const bass[] = {"Finger", "Pick", "Sub", "Rubber"};
     static const char *const kit[] = {"Studio", "Deep", "Tight", "Dust"};
     static const char *const answers[] = {"Off", "Auto", "More", "Most"};
     static const char *const divs[] = {"1/2", "1/4", "1/8"};

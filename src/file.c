@@ -8,6 +8,9 @@ enum { HARMONY_BYTES = offsetof(JamHarmony, custom_mask), HEADER = 72, META = 15
 static int keys_patch(int patch, int version) {
     return (patch >= 2 && patch <= 5) || (version >= 2 && patch >= PATCH_BELL && patch <= PATCH_MALLET);
 }
+static int bass_patch(int patch, int version) {
+    return patch == 1 || (version >= 2 && (patch == 6 || patch == 7 || patch == PATCH_RUBBER));
+}
 static int valid_chord(JamChord chord, int max_quality) {
     return chord.root < 12 && chord.quality <= max_quality && chord.extension <= THIRTEENTH &&
            (chord.quality < FIFTH_CHORD || chord.extension == TRIAD);
@@ -165,7 +168,7 @@ int jam_decode(const uint8_t *p, unsigned size, JamSet *out) {
             bar->ping_tone = bar->tone[KEYS];
             bar->ping_level = bar->level[KEYS];
             bar->ping_echo = bar->knobs[ECHO];
-            if (bar->patch[DRUMS] != 0 || (bar->patch[BASS] != 1 && (out->version == 1 || bar->patch[BASS] < 6 || bar->patch[BASS] > 7)) ||
+            if (bar->patch[DRUMS] != 0 || !bass_patch(bar->patch[BASS], out->version) ||
                 !keys_patch(bar->patch[KEYS], out->version) || bar->chord > 1 || bar->riff_bar > 1)
                 return 0;
         }
