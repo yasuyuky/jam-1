@@ -57,7 +57,8 @@ def check(site):
     assert (downloads / "evening-jam.jam1").read_bytes().startswith(b"JAM1")
     assert (downloads / "evening-jam.mid").read_bytes().startswith(b"MThd")
     with ZipFile(downloads / "jam-1-source.zip") as archive:
-        assert {"jam-1/src/jam.c", "jam-1/LICENSE", "fm1-dub/tools/fm1_install.py",
+        assert {"jam-1/src/jam.c", "jam-1/fm1/panel.inc", "jam-1/fm1/storage.inc",
+                "jam-1/web/panel.c", "fm1-dub/firmware/src/gfx.c", "jam-1/LICENSE", "fm1-dub/tools/fm1_install.py",
                 "fm1-dub/LICENSING.md"} <= set(archive.namelist())
     print(f"PASS: {len(pages)} Pages routes, local links and release downloads")
 
