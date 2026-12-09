@@ -2,6 +2,14 @@
 
 JAM-1 is experimental custom firmware for the M-VAVE FM-1. Drums, bass, chord stabs, an optional melodic Lead and answering pings improvise over a four-bar progression. The opening vamp is in D Dorian. When you hear a phrase worth keeping, press **REC** to capture the last four complete bars. Lock one player's part, let the other parts respond, and keep that version in a second slot.
 
+## Project site
+
+[Open the JAM-1 site](https://yasuyuky.github.io/jam-1/) to play the browser emulator, install the firmware, back up a set, or print the panel cheat sheet. The site includes a player manual and an example set to try. The emulator runs locally in the browser. Installing firmware and transferring sets require desktop Chrome or Edge and a USB data cable.
+
+To preview the entire site with the build dependencies and FM-1 toolchain below, run `make serve-site` and open [the local site](http://127.0.0.1:8766/). The site build packages the firmware and its corresponding source together in `build/site/downloads/`.
+
+The GitHub Pages workflow builds and tests pull requests, then publishes `build/site/` on pushes to `main`. It can also be run from the Actions tab.
+
 ## Play on a Mac
 
 The browser runs the same sequencer and synthesis code as the firmware. Install the Xcode Command Line Tools and the `wasm-ld` linker (`brew install lld`), then start the local instrument.
