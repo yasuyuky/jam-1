@@ -89,8 +89,8 @@ moduleReady.then(module=>{
     el("bandFeel").add(new Option(cstring(schema,schema.jam_control_choice(feel,i)),i));
   el("bandFeel").onchange=()=>run(()=>request("partKnob",feel,Number(el("bandFeel").value)));
   buildPartPage();
-  const slots=Array.from({length:4},(_,slot)=>Array.from({length:8},(_,i)=>schema.jam_global_value(i,slot)));
-  const chords=Array.from({length:4},(_,i)=>schema.jam_chord_info(i));
+  const slots=Array.from({length:5},(_,slot)=>Array.from({length:8},(_,i)=>schema.jam_global_value(i,slot)));
+  const chords=Array.from({length:5},(_,i)=>schema.jam_chord_info(i));
   if(!node) {
     harmony.update({slots,chords,mask:schema.jam_edit_mask(),played:chords,sounding:chords[0],key:schema.jam_sounding_key(),playhead:-1});
     visual=performanceView(schema);

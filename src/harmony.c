@@ -66,7 +66,10 @@ static JamChord generated_chord(const JamHarmony *h, int tonic, int degree, int 
 }
 
 JamChord jam_resolve(const JamHarmony *h, int tonic, int slot) {
+    if (slot == 4 && h->turn.enabled) return h->turn.chord;
+    if (slot == 4) slot = 3;
     for (int n = 0; n < 4; ++n) {
+        if (n && (slot + 4 - n) % 4 == 3 && h->turn.enabled) return h->turn.chord;
         const JamSlot *s = &h->slots[(slot + 4 - n) % 4];
         if (s->type == HOLD)
             continue;
@@ -74,7 +77,7 @@ JamChord jam_resolve(const JamHarmony *h, int tonic, int slot) {
             return s->written;
         return generated_chord(h, tonic, s->degree, 0);
     }
-    return generated_chord(h, tonic, 0, 1);
+    return h->turn.enabled ? h->turn.chord : generated_chord(h, tonic, 0, 1);
 }
 
 int jam_chord_interval(JamChord c, int voice) {
@@ -93,7 +96,7 @@ int jam_chord_interval(JamChord c, int voice) {
 }
 
 int jam_global_value(int control, int slot) {
-    if ((unsigned)slot >= 4)
+    if ((unsigned)slot > 4)
         return -1;
     JamChord c = jam_resolve(&jam_set.harmony, jam_set.root, slot);
     switch (control) {
@@ -106,7 +109,7 @@ int jam_global_value(int control, int slot) {
     case G_SWING:
         return jam_set.harmony.swing;
     case G_SLOT_TYPE:
-        return jam_set.harmony.slots[slot].type;
+        return slot == 4 ? jam_set.harmony.turn.enabled : jam_set.harmony.slots[slot].type;
     case G_CHORD_ROOT:
         return c.root;
     case G_QUALITY:
@@ -120,7 +123,7 @@ int jam_global_value(int control, int slot) {
 
 void jam_global_edit(int control, int slot, int value) {
     static const uint8_t maximum[] = {180, 11, SCALE_COUNT - 1, 12, HOLD, 11, ROOT_CHORD, THIRTEENTH};
-    if ((unsigned)slot >= 4 || (unsigned)control >= sizeof maximum)
+    if ((unsigned)slot > 4 || (unsigned)control >= sizeof maximum)
         return;
     int low = control == G_TEMPO ? 64 : 0;
     if (value < low)
@@ -128,7 +131,7 @@ void jam_global_edit(int control, int slot, int value) {
     if (value > maximum[control])
         value = maximum[control];
     uint32_t guard = jam_guard();
-    JamSlot *s = &jam_set.harmony.slots[slot];
+    JamSlot *s = &jam_set.harmony.slots[slot == 4 ? 3 : slot];
     JamChord chord = jam_resolve(&jam_set.harmony, jam_set.root, slot);
     switch (control) {
     case G_TEMPO:
@@ -145,6 +148,10 @@ void jam_global_edit(int control, int slot, int value) {
         jam_set.harmony.swing = value;
         break;
     case G_SLOT_TYPE:
+        if (slot == 4) {
+            jam_set.harmony.turn = (JamTurn){value != 0,chord};
+            break;
+        }
         s->written = chord;
         s->type = value;
         break;
@@ -159,8 +166,11 @@ void jam_global_edit(int control, int slot, int value) {
             chord.extension = TRIAD;
             jam_require_version(3);
         }
-        s->written = chord;
-        s->type = WRITTEN;
+        if (slot == 4) jam_set.harmony.turn = (JamTurn){1,chord};
+        else {
+            s->written = chord;
+            s->type = WRITTEN;
+        }
         break;
     }
     jam_require_version(2);

@@ -57,10 +57,11 @@ static const JamTake *display_take(void) {
 }
 
 int jam_chord_info(int slot) {
-    if (slot < -1 || slot > 3) return -1;
+    if (slot < -1 || slot > 4) return -1;
     const JamTake *take = slot == -1 ? display_take() : 0;
     JamChord c = jam_playing && slot == -1 ? current.harmony : take ? take->bars[0].harmony
         : jam_resolve(&jam_set.harmony, jam_set.root, slot < 0 ? 0 : slot);
+    if (slot == -1 && jam_playing && current.turn.enabled && jam_tick >= BAR/2) c = current.turn.chord;
     return c.root | (c.quality << 4) | (c.extension << 8);
 }
 
@@ -75,6 +76,9 @@ int jam_sounding_key(void) {
 int jam_harmony_pending(void) {
     if (!jam_playing) return 0;
     if (jam_mode != JAM_LIVE) return 2;
+    JamTurn a = live_harmony.turn, b = jam_set.harmony.turn;
+    if (a.enabled != b.enabled || (a.enabled && (a.chord.root != b.chord.root ||
+        a.chord.quality != b.chord.quality || a.chord.extension != b.chord.extension))) return 1;
     if ((live_harmony.scale == CUSTOM_SCALE && live_harmony.custom_mask != jam_set.harmony.custom_mask) ||
         live_root != jam_set.root || live_harmony.scale != jam_set.harmony.scale ||
         live_harmony.melody != jam_set.harmony.melody || live_harmony.walk != jam_set.harmony.walk)
@@ -93,8 +97,9 @@ int jam_played_chord(int slot) {
     const JamTake *take = display_take();
     if (!take && (jam_locks & (1u<<KEYS))) take = jam_take(jam_source);
     if (!take && !jam_playing) return jam_chord_info(slot);
-    JamChord c = take ? take->bars[slot].harmony
-                                                       : jam_resolve(&live_harmony,live_root,slot);
+    int late = jam_playing && slot == phrase_bar && jam_tick >= BAR/2;
+    JamChord c = take ? (late && take->bars[slot].turn.enabled ? take->bars[slot].turn.chord : take->bars[slot].harmony)
+                      : jam_resolve(&live_harmony,live_root,slot == 3 && late ? 4 : slot);
     return c.root | (c.quality << 4) | (c.extension << 8);
 }
 static int resume_source;
@@ -540,6 +545,7 @@ static void bar_start(int cut) {
                        .harmony = jam_resolve(&live_harmony, live_root, phrase_bar),
                        .chord = phrase_bar / 2,
                        .riff_bar = phrase_bar % 2};
+    if (phrase_bar == 3) current.turn = live_harmony.turn;
     for (int k = 0; k < 4; ++k)
         current.knobs[k] = applied[k];
     static const uint8_t keys_patch[] = {0, 2, 3, 4, 5, PATCH_BELL, PATCH_REED, PATCH_MALLET};
@@ -580,6 +586,7 @@ static void bar_start(int cut) {
             }
             if (jam_locks & (1u << KEYS)) {
                 current.harmony = saved->harmony;
+                current.turn = saved->turn;
                 current.ping_patch = saved->ping_patch;
                 current.ping_tone = saved->ping_tone;
                 current.ping_level = saved->ping_level;

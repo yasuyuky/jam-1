@@ -52,7 +52,7 @@ export function harmonyEditor(edit,generate,toggleNote) {
   field("progression",4,"Slot type",types);
   field("progression",6,"Chord quality",qualities);
   field("progression",7,"Extension",extensions);
-  for(let i=0;i<4;i++) {
+  for(let i=0;i<5;i++) {
     const button=document.createElement("button");
     button.onclick=()=>{slot=i;update(latest);};
     el("chordSlots").append(button);
@@ -84,13 +84,19 @@ export function harmonyEditor(edit,generate,toggleNote) {
     latest=h;
     const values=h.slots[slot];
     for(const {control,input,output,choices} of fields) {
+      if(control===4) {
+        input.options[0].textContent=slot===4?"Off":types[0];
+        input.options[1].textContent=slot===4?"On":types[1];
+        input.options[2].hidden=input.options[2].disabled=slot===4;
+      }
       input.value=values[control];
       if(!choices) output.value=input.value;
       const min=Number(input.min)||0, max=choices?choices.length-1:Number(input.max);
       input.parentElement.style.setProperty("--angle",((choices?input.selectedIndex:Number(input.value)-min)/(max-min)*270)+"deg");
     }
     slots.forEach((b,i)=>{
-      b.textContent=(i+1)+" · "+chordName(h.chords[i])+" · "+types[h.slots[i][4]];
+      b.textContent=i===4 ? "4.3 · "+(h.slots[i][4]?chordName(h.chords[i]):"Off")
+        : (i+1)+" · "+chordName(h.chords[i])+" · "+types[h.slots[i][4]];
       b.setAttribute("aria-pressed",String(i===slot));
       b.classList.toggle("sounding",i===h.playhead);
     });

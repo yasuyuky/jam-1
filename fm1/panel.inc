@@ -282,7 +282,7 @@ static void ui_input_only(void) {
             delta = knob_delta(i, delta);
         if (page == PAGE_PROGRESSION && k == SLOT_KNOB) {
             int slot = edit_slot + delta;
-            edit_slot = slot < 0 ? 0 : slot > 3 ? 3 : slot;
+            edit_slot = slot < 0 ? 0 : slot > 4 ? 4 : slot;
         } else if (page == PAGE_SCALE && k == G_SCALE)
             jam_global_edit(k, edit_slot, scale_at(scale_position(jam_set.harmony.scale) + delta));
         else if (page == PAGE_SCALE || page == PAGE_PROGRESSION)
@@ -397,9 +397,10 @@ static void draw_pattern(void) {
         for (int i=0; i<4; ++i) {
             char chord[16];
             chord_text(chord,page == PAGE_PROGRESSION ? jam_chord_info(i) : jam_played_chord(i));
-            int x=i*60, selected = page == PAGE_PROGRESSION && i == edit_slot;
+            int x=i*60, selected = page == PAGE_PROGRESSION && (i == edit_slot || (i == 3 && edit_slot == 4));
+            if (selected && edit_slot == 4) chord_text(chord,jam_chord_info(4));
             cv_text(x+3,1,&FONT_S,chord,selected ? C_WHITE : C_HI);
-            cv_text(x+3,20,&FONT_S,slot_types[jam_global_value(G_SLOT_TYPE,i)],C_GRAY);
+            cv_text(x+3,20,&FONT_S,selected && edit_slot == 4 ? "BEAT 3" : slot_types[jam_global_value(G_SLOT_TYPE,i)],C_GRAY);
             if (selected) cv_line(x,0,x,38,C_WHITE);
             if (i == jam_phrase_slot()) cv_rect(x+2,40,54,3,C_HI);
         }
@@ -501,7 +502,7 @@ static void ui_frame(void) {
         int position = 0, maximum = 0;
         if (page == PAGE_SCALE || page == PAGE_PROGRESSION) {
             int value = k == SLOT_KNOB ? edit_slot : jam_global_value(k,edit_slot);
-            static const uint8_t maxima[] = {116,11,SCALE_COUNT-1,12,2,11,ROOT_CHORD,4,3};
+            static const uint8_t maxima[] = {116,11,SCALE_COUNT-1,12,2,11,ROOT_CHORD,4,4};
             maximum = maxima[k];
             position = k == G_TEMPO ? value-64 : k == G_SCALE ? scale_position(value) : value;
             caption = k == SLOT_KNOB ? "SLOT" : global_labels[k];
@@ -509,6 +510,10 @@ static void ui_frame(void) {
             display = k == G_ROOT ? pitch_names[value] : k == G_SCALE ? scales[value]
                     : k == G_SLOT_TYPE ? slot_types[value] : k == G_QUALITY ? qualities[value]
                     : k == G_EXTENSION ? extensions[value] : number;
+            if (page == PAGE_PROGRESSION && edit_slot == 4) {
+                if (k == SLOT_KNOB) display = "4.3";
+                if (k == G_SLOT_TYPE) { display = value ? "ON" : "OFF"; maximum = 1; }
+            }
         } else if (k >= 0) {
             int value = part_page() ? jam_part_value(k) : jam_knobs[k];
             fmt_int(number, value);

@@ -63,8 +63,8 @@ class JamProcessor extends AudioWorkletProcessor {
     const visual=performanceView(c);
     const harmony={
       mask:c.jam_edit_mask(),
-      slots:Array.from({length:4},(_,slot)=>Array.from({length:8},(_,i)=>c.jam_global_value(i,slot))),
-      chords:Array.from({length:4},(_,i)=>c.jam_chord_info(i)),
+      slots:Array.from({length:5},(_,slot)=>Array.from({length:8},(_,i)=>c.jam_global_value(i,slot))),
+      chords:Array.from({length:5},(_,i)=>c.jam_chord_info(i)),
       played:Array.from({length:4},(_,i)=>c.jam_played_chord(i)),
       pending:c.jam_harmony_pending(),sounding:c.jam_chord_info(-1),key:c.jam_sounding_key(),playhead:c.jam_phrase_slot()
     };

@@ -40,8 +40,13 @@ static int repeat_ticks(int ticks, int repeat) {
 }
 
 static JamChord backing_chord(const JamSet *set, LeadBacking backing, int step) {
-    int slot = (backing.start_bar + repeat_ticks(step,set->parts[LEAD_REPEAT])/16) % 4;
-    return backing.keys ? backing.keys->bars[slot].harmony : jam_resolve(&set->harmony,set->root,slot);
+    int position = backing.start_bar*16 + repeat_ticks(step,set->parts[LEAD_REPEAT]);
+    int slot = position/16 % 4, late = position%16 >= 8;
+    if (backing.keys) {
+        const JamBar *bar = &backing.keys->bars[slot];
+        return late && bar->turn.enabled ? bar->turn.chord : bar->harmony;
+    }
+    return jam_resolve(&set->harmony,set->root,slot == 3 && late ? 4 : slot);
 }
 
 static void legacy_phrase(JamLeadPhrase *phrase, const JamSet *set, LeadBacking backing, uint32_t variation) {
