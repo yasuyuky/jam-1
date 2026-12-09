@@ -651,3 +651,43 @@ test("learned attacks and rests survive new endings, with two-note replies in th
     assert.deepEqual(snapshot(c),file);
   }
 });
+
+test("Break and Fill last one live bar, and captured beat-three harmony follows the take",()=>{
+  const c=browserEngine();
+  learnPair(c);
+  c.jam_part_knob(c.jam_page_control(17,0),0); // Two-bar statements.
+  c.jam_global_edit(5,3,4); // E minor
+  c.jam_global_edit(6,3,1);
+  c.jam_global_edit(5,4,9); // A7 at bar 4, beat 3
+  c.jam_global_edit(6,4,0);
+  c.jam_global_edit(7,4,1);
+  const turn=c.jam_chord_info(4), before=c.jam_chord_info(3);
+  assert.notEqual(turn,before);
+  assert.notEqual(c.action(7,1),0);
+  c.action(0,0);
+  reachBar(c,1,96);
+  c.action(7,2);
+  assert.equal(c.action(7,1),0); // Latest cue wins.
+  reachBar(c,2,96);
+  assert.equal(c.action(7,2),0);
+  reachBar(c,4,160);
+  assert.equal(c.jam_chord_info(-1),before);
+  reachBar(c,4,192);
+  assert.equal(c.jam_chord_info(-1),turn);
+  const file=finishTake(c);
+  const [,drums,bass,keys,lead]=parseMidi(midiFile(file));
+  assert(lead.events.some(e=>e.status===147 && e.tick>=384 && e.tick<768));
+  for (const track of [drums,bass,keys])
+    assert.equal(track.events.filter(e=>e.status>>4===9 && e.tick>=384 && e.tick<768).length,0);
+  const snare=drums.events.filter(e=>e.status===153 && e.data[0]===38);
+  assert.deepEqual(snare.filter(e=>e.tick>=1056 && e.tick<1152).map(e=>e.tick),[1056,1083,1104]);
+  assert(drums.events.some(e=>e.status===153 && e.tick===1152));
+  assert(bass.events.some(e=>e.status===144 && e.tick>=1344 && e.data[0]%12===9));
+  assert.equal(load(c,file),1);
+  c.jam_global_edit(4,4,0);
+  assert.equal(c.action(2,0),0);
+  c.action(0,0);
+  reachBar(c,4,192);
+  assert.equal(c.jam_chord_info(-1),turn);
+  assert.notEqual(c.action(7,2),0);
+});
