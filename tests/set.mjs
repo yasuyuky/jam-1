@@ -7,6 +7,7 @@ import {spawn, execFileSync} from "node:child_process";
 import {createInterface} from "node:readline";
 import {SetPort} from "../web/usb.mjs";
 import {midiFile} from "../web/midi.mjs";
+import {bootPanel,readPanel} from "../web/panel-state.mjs";
 
 const host = new URL("../build/jam-host",import.meta.url).pathname;
 const temp = await mkdtemp(join(tmpdir(),"jam-set-"));
@@ -15,6 +16,58 @@ const reference = new Uint8Array(await readFile(join(temp,"evening-jam.jam1")));
 const referenceAudio = (await readFile(join(temp,"evening-jam.wav"))).subarray(44);
 await rm(temp,{recursive:true});
 const module = await WebAssembly.compile(await readFile(new URL("../build/web/jam.wasm",import.meta.url)));
+
+test("FM-1 panel gestures drive the LCD, lights and audio in the same instrument",()=>{
+  const c=new WebAssembly.Instance(module).exports;
+  bootPanel(c,123);
+  const groove=readPanel(c,100);
+  assert.equal(groove.title,"GROOVE 1/4");
+  assert.equal(groove.buttons,1<<6);
+  assert.equal(groove.pixels.length,240*240*2);
+  assert.ok(groove.pixels.some(Boolean));
+  c.panel_input(1<<6,0,110); // HOME, then choose F3 and turn K1 on Scale.
+  c.panel_input(0,1,120);
+  c.panel_input(0,0,130);
+  c.panel_turn(3,1,140);
+  const scale=readPanel(c,200);
+  assert.equal(scale.title,"SCALE 2/4");
+  assert.notDeepEqual(scale.pixels,groove.pixels);
+  assert.ok(scale.keys & 1);
+  assert.equal(c.status(11),5);
+  assert.equal(c.status(10),105);
+  c.panel_input(1<<10,0,210);
+  c.panel_input(0,0,220);
+  assert.ok(readPanel(c,300).buttons & (1<<10));
+  const samples=new Int32Array(c.memory.buffer,c.audio_ptr(),512);
+  for(let i=0;i<20;i++) c.render(256);
+  assert.ok(samples.some(Boolean));
+  c.panel_turn(7,-32,350);
+  c.render(256);
+  assert.ok(samples.every(v=>v===0));
+});
+
+test("EDIT + SEQ arranges a loaded set and panel SAVE restores that order on the next boot",()=>{
+  const c=new WebAssembly.Instance(module).exports;
+  bootPanel(c,1,reference);
+  const tap=(button,keys=0)=>{ c.panel_input(button,keys,200); c.panel_input(0,0,210); };
+  c.panel_input(1<<4,0,110);
+  c.panel_input((1<<4)|(1<<9),0,120);
+  c.panel_input(0,0,130);
+  assert.equal(readPanel(c,150).title,"SET");
+  tap(1<<11); // REC removes the last take, and the second white key appends B.
+  tap(0,1<<2);
+  assert.equal(c.status(19),1);
+  tap(1<<7);
+  const saved=new Uint8Array(c.memory.buffer,c.file_ptr(),c.panel_take_save()).slice();
+  assert.equal(c.panel_take_save(),0);
+  assert.ok(saved.length);
+  const next=new WebAssembly.Instance(module).exports;
+  bootPanel(next,2,saved);
+  assert.deepEqual(snapshot(next),saved);
+  tap(1<<10);
+  tap(1<<7);
+  assert.equal(c.panel_take_save(),0);
+});
 
 function browserEngine() {
   const c=new WebAssembly.Instance(module).exports;
