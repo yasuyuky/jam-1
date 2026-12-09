@@ -623,3 +623,31 @@ test("three band feels place bass and snare differently over the same locked Lea
   assert.equal(new Set(bass.map(String)).size,3);
   assert.equal(new Set(comp.map(String)).size,3);
 });
+
+test("learned attacks and rests survive new endings, with two-note replies in the gaps",()=>{
+  for (const mode of [1,2]) {
+    const c=browserEngine();
+    learnPair(c);
+    c.jam_lead_generate(1);
+    c.jam_part_knob(c.jam_page_control(5,0),3); // Answer Most
+    c.jam_part_knob(c.jam_page_control(7,3),mode);
+    c.action(0,0);
+    const file=finishTake(c);
+    assert.equal(file[4],9);
+    assert.equal(load(c,file),1);
+    assert.deepEqual(snapshot(c),file);
+    const [,,,keys,lead]=parseMidi(midiFile(file));
+    const notes=lead.events.filter(e=>e.status===147 && e.tick<768);
+    assert.deepEqual(notes.map(e=>[e.tick,e.data[0]]),[[0,62],[48,65]]);
+    assert.deepEqual(lead.events.filter(e=>e.status===131 && e.tick<768).map(e=>e.tick),[24,72]);
+    const pings=keys.events.filter(e=>e.status===146 && e.tick<768);
+    assert.deepEqual(pings.map(e=>e.data[0]),mode===1?[62,65]:[65,62]);
+    assert.equal(pings[1].tick-pings[0].tick,48);
+    assert(pings[0].tick>=72);
+    const invalid=file.slice();
+    const motif=invalid.length-6-invalid.at(-5)-16-4-13;
+    invalid[motif]=5;
+    assert.equal(load(c,checksum(invalid)),0);
+    assert.deepEqual(snapshot(c),file);
+  }
+});
