@@ -79,6 +79,49 @@ static void tap_key(int key) {
     ui_input_only();
 }
 
+static void check_performance_panel(void) {
+    jam_init();
+    ui_init();
+    enc_acc[EN_ALGO] = FEEL_HALF;
+    ui_input_only();
+    tap_button(B_PLAY);
+    ticks(1);
+    assert(jam_drum_mask(SNARE,0) == 0x0100);
+    enc_acc[EN_ALGO] = FEEL_DANCE-FEEL_HALF;
+    ui_input_only();
+    assert(jam_drum_mask(SNARE,0) == 0x0100);
+    tap_key(white[7]);
+    ticks(BAR);
+    assert(!jam_drum_mask(KICK,0) && !jam_drum_mask(SNARE,0));
+    tap_key(white[8]);
+    ticks(BAR);
+    assert(jam_drum_mask(KICK,0) == 0x1111 && (jam_drum_mask(SNARE,0) & 0x7000) == 0x7000);
+    tap_button(B_PLAY);
+    tap_button(B_HOME);
+    tap_button(B_HOME);
+    enc_acc[EN_K1] = 4;
+    ui_input_only();
+    tap_key(4); /* A */
+    assert(edit_slot == 4 && jam_global_value(G_CHORD_ROOT,4) == 9 && jam_global_value(G_SLOT_TYPE,4));
+    for (int i=0; i<6; ++i) tap_button(B_ARP);
+    assert(part_editor == LD_TIMING);
+    held_btn = (1u<<B_EDIT) | (1u<<B_REC);
+    ui_input_only();
+    held_btn = 0;
+    ui_input_only();
+    tap_key(white[0]);
+    tap_key(white[2]);
+    assert(jam_learn_count() == 2);
+    held_btn = (1u<<B_EDIT) | (1u<<B_REC);
+    ui_input_only();
+    held_btn = 0;
+    ui_input_only();
+    assert(jam_learn_count() < 0 && jam_lead_enabled());
+    JamLeadPhrase phrase;
+    jam_lead_plan(&phrase,&jam_set,0,0,0);
+    assert(phrase.notes[0].note == 53 && phrase.notes[1].note == 57);
+}
+
 /* Compare high-frequency energy independently of the output level. */
 static double keys_brightness(int patch, int tone) {
     jam_init();
@@ -1132,6 +1175,7 @@ int main(int argc, char **argv) {
         check_phrase_hold();
         check_part_pages();
         check_mixer_audio();
+        check_performance_panel();
         check_knob_speed();
         check_harmony();
         check_ping_harmony();
