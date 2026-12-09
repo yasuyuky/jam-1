@@ -569,3 +569,57 @@ test("a fully muted set starts silently from Live, a take or the order",()=>{
     }
   }
 });
+
+function reachBar(c, bar, tick=0) {
+  while (c.status(1)<bar || (c.status(1)===bar && c.status(2)<tick)) c.render(128);
+}
+function learnPair(c) {
+  c.jam_global_edit(0,0,120);
+  c.jam_learn_begin();
+  for (const [note,time] of [[62,1000],[65,1250]]) {
+    c.jam_learn_key(note,1,time);
+    c.jam_learn_key(note,0,time+125);
+  }
+  assert.equal(c.jam_learn_count(),2);
+  assert.equal(c.jam_learn_finish(),0);
+  assert.equal(c.jam_learn_count(),-1);
+}
+function finishTake(c, slot=0) {
+  reachBar(c,5);
+  assert.equal(c.action(1,slot),0);
+  c.action(0,0);
+  c.action(4,slot);
+  return snapshot(c);
+}
+
+test("three band feels place bass and snare differently over the same locked Lead",()=>{
+  const source=browserEngine();
+  learnPair(source);
+  source.action(0,0);
+  const original=finishTake(source);
+  const bass=[],snare=[],comp=[];
+  for (const feel of [1,2,3]) {
+    const c=browserEngine();
+    assert.equal(load(c,original),1);
+    c.action(2,0);
+    assert.equal(c.action(3,4),0);
+    c.action(2,-1);
+    c.jam_part_knob(c.jam_page_control(19,-1),feel);
+    c.action(0,0);
+    const file=finishTake(c,1);
+    const [,drums,low,keys,lead]=parseMidi(midiFile(file));
+    const attacks=(track,status)=>track.events.filter(e=>e.status===status && e.tick>=1536 && e.tick<1920);
+    bass.push(attacks(low,144).map(e=>e.tick-1536));
+    snare.push(attacks(drums,153).filter(e=>e.data[0]===38).map(e=>e.tick-1536));
+    comp.push([...new Set(attacks(keys,145).map(e=>e.tick-1536))]);
+    const notes=lead.events.filter(e=>(e.status&15)===3 && (e.status>>4===9 || e.status>>4===8));
+    assert.deepEqual(notes.filter(e=>e.tick>=1536).map(e=>({...e,tick:e.tick-1536})),notes.filter(e=>e.tick<1536));
+    assert.equal(load(c,file),1);
+    assert.equal(c.jam_part_value(c.jam_page_control(19,-1)),feel);
+    assert.deepEqual(snapshot(c),file);
+  }
+  assert.deepEqual(snare,[[192],[96,288],[96,288]]);
+  assert.deepEqual(bass[2],[48,144,240,336]);
+  assert.equal(new Set(bass.map(String)).size,3);
+  assert.equal(new Set(comp.map(String)).size,3);
+});
