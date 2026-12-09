@@ -13,7 +13,10 @@ enum { KEY_SOUND, KEY_TONE, KEY_ANSWER, KEY_ECHO, KEY_LEVEL, PING_VELOCITY,
        KIT_SOUND, KIT_DENSITY, KIT_ACCENT, KIT_VAR, LANE_BASE,
        OLD_CONTROLS = LANE_BASE + 5 * 5, LEAD_RANGE = OLD_CONTROLS, LEAD_LEAP, LEAD_LENGTH, LEAD_REST,
        LEAD_LEVEL, LEAD_BRIGHT, LEAD_REGISTER, LEAD_ECHO, LEAD_SOUND, LEAD_ON, V4_CONTROLS, LEAD_REPEAT = V4_CONTROLS,
-       MIX_DRUMS, MIX_BASS, MIX_CHORD, MIX_LEAD, MIX_PINGS, PART_CONTROLS };
+       MIX_DRUMS, MIX_BASS, MIX_CHORD, MIX_LEAD, MIX_PINGS, BAND_FEEL, PING_REPLY, PART_CONTROLS };
+enum { FEEL_CLASSIC, FEEL_HALF, FEEL_FUNK, FEEL_DANCE };
+enum { REPLY_CLASSIC, REPLY_COPY, REPLY_REVERSE };
+enum { CUE_NONE, CUE_BREAK, CUE_FILL };
 enum { REPEAT_HALF, REPEAT_NORMAL, REPEAT_DOUBLE };
 enum { SOUND_AUTO, SOUND_CLAV, SOUND_EP, SOUND_ORGAN, SOUND_SYNTH, SOUND_BELL, SOUND_REED, SOUND_MALLET };
 /* Patch IDs are stored in captured bars and mapped to General MIDI programs. */
@@ -21,7 +24,7 @@ enum { PATCH_BELL = 8, PATCH_REED, PATCH_MALLET, PATCH_RUBBER };
 enum { KICK, SNARE, OPEN_HAT, CLOSED_HAT, CLAP, LANES };
 enum { L_DENSITY, L_ACCENT, L_VAR, L_LEVEL, L_SOUND, L_PARAMS };
 enum { CH_OV, CH_VOICING, CH_TONE, LD_PHRASE, LD_MIX, PI_OV, PI_RHYTHM, PI_TONE, BA_OV, BA_RIFF, BA_TONE,
-       DR_KIT, DR_KICK, DR_SNARE, DR_OPEN, DR_CLOSED, DR_CLAP, LD_TIMING, GLOBAL_MIX, EDIT_PAGES };
+       DR_KIT, DR_KICK, DR_SNARE, DR_OPEN, DR_CLOSED, DR_CLAP, LD_TIMING, GLOBAL_MIX, GLOBAL_GROOVE, EDIT_PAGES };
 typedef struct { const char *name; int sound, controls[4]; } JamPage;
 extern const JamPage jam_pages[EDIT_PAGES];
 int jam_page_control(int page, int knob);
@@ -40,7 +43,7 @@ enum {
     MAX_EVENTS = 512,
     MAX_ORDER = 32,
     RIFF_VERSION = 5, MOTIF_VERSION = 6, RIFF_CYCLE_VERSION = 7, EXTENDED_SET_VERSION = 8,
-    MAX_FILE = 9000
+    PERFORMANCE_SET_VERSION = 9, MAX_FILE = 9000
 };
 enum { JAM_OK, JAM_WAIT, JAM_FULL, JAM_OVERFLOW, JAM_EMPTY, JAM_BUSY, JAM_INVALID, JAM_LOCKED };
 #ifdef JAM_DEVICE
@@ -62,11 +65,14 @@ enum { MAJOR_CHORD, MINOR_CHORD, DIM_CHORD, SUS4_CHORD, FIFTH_CHORD, ROOT_CHORD 
 enum { TRIAD, SEVENTH, MAJ7, NINTH, THIRTEENTH };
 enum { G_TEMPO, G_ROOT, G_SCALE, G_SWING, G_SLOT_TYPE, G_CHORD_ROOT, G_QUALITY, G_EXTENSION };
 typedef struct { uint8_t root, quality, extension; } JamChord;
+typedef struct { uint8_t enabled; JamChord chord; } JamTurn;
+typedef struct { uint8_t count, pitch[4], step[4], gate[4]; } JamMotif;
 typedef struct { uint8_t type, degree; JamChord written; } JamSlot;
 typedef struct {
     uint8_t scale, swing, melody, walk;
     JamSlot slots[4];
     uint16_t custom_mask; /* Intervals above the root, including unison. */
+    JamTurn turn; /* Bar four, beat three. */
 } JamHarmony;
 
 typedef struct { uint8_t patch, level, bright, echo; } JamLeadSound;
@@ -78,6 +84,7 @@ typedef struct {
     uint8_t attack[3], release[3], kit[LANES]; /* Bass, chord, ping envelopes. */
     uint8_t key_root, scale, legacy_drums;
     JamLeadSound lead;
+    JamTurn turn;
 } JamBar;
 
 typedef struct {
@@ -93,6 +100,7 @@ typedef struct {
     uint32_t seed, opening, ending;
     uint8_t version, parts[PART_CONTROLS], groove[4];
     JamHarmony harmony;
+    JamMotif motif;
     uint16_t pins[LANES], hits[LANES];
     uint8_t lane_seed[LANES];
     JamTake takes[4]; /* Swap a completed capture into a slot in one operation. */
@@ -125,6 +133,12 @@ typedef struct {
 } JamLeadPhrase;
 void jam_lead_plan(JamLeadPhrase *phrase, const JamSet *set, const JamTake *keys, uint32_t variation, uint32_t second_variation);
 void jam_lead_generate(int ending_only);
+void jam_learn_begin(void);
+void jam_learn_cancel(void);
+int jam_learn_count(void); /* -1 when disarmed */
+void jam_learn_key(int note, int down, uint32_t ms);
+int jam_learn_finish(void);
+int jam_cue(int cue);
 void jam_lead_contour(uint8_t cells[64]);
 uint8_t *jam_lead_view(void);
 int jam_lead_ending_bars(void);

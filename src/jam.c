@@ -35,6 +35,20 @@ static uint32_t lead_opening, lead_ending;
 static uint8_t lead_motion, lead_cycle_active;
 static uint16_t lead_room[16];
 static uint16_t lead_accents;
+static uint8_t pending_cue, bar_cue;
+static struct {
+    uint32_t last_tick, spacing, due;
+    uint8_t count, first, last, answered;
+    JamEvent second;
+} reply;
+
+typedef struct { uint16_t bass[2], chord, kick, snare; uint8_t bass_gate; } Feel;
+static const Feel feels[] = {
+    [FEEL_CLASSIC] = {{0x1489,0x4509},0,0,0,0},
+    [FEEL_HALF] = {{0x1001,0x0401},0x0410,0x0401,0x0100,156},
+    [FEEL_FUNK] = {{0x2489,0x4921},0x4444,0x0481,0x1010,20},
+    [FEEL_DANCE] = {{0x4444,0x4444},0x1010,0x1111,0x1010,38}
+};
 
 static const JamTake *display_take(void) {
     if (jam_mode == JAM_LIVE) return 0;
@@ -96,7 +110,7 @@ static unsigned step_hash(unsigned seed, unsigned step) {
     return (v * 3266489917u) >> 24;
 }
 
-static uint16_t drum_pattern(int lane, int phrase, int pulse, int energy, unsigned riff, int arrangement) {
+static uint16_t drum_pattern(int lane, int phrase, int pulse, int energy, unsigned riff, int arrangement, int feel, int cue) {
     const uint8_t *lane_ctrl = &jam_set.parts[LANE_BASE + lane*L_PARAMS];
     int density = jam_set.parts[KIT_DENSITY] + lane_ctrl[L_DENSITY] - 128;
     int variation = (jam_set.parts[KIT_VAR] + lane_ctrl[L_VAR]) / 2;
@@ -116,6 +130,8 @@ static uint16_t drum_pattern(int lane, int phrase, int pulse, int energy, unsign
                        (jam_set.parts[DRUM_HATS] == HATS_AUTO && energy > 80 && beat == 2);
             base = hat && ((lane == OPEN_HAT) == open);
         }
+        if (feel && lane == KICK) base = (feels[feel].kick >> i) & 1;
+        if (feel && lane == SNARE) base = ((feels[feel].snare >> i) & 1) || (fill && i >= 13 && i <= 14);
         unsigned seed = jam_set.lane_seed[lane];
         int chance = base ? 256 : 0;
         if (seed || variation > 32)
@@ -130,7 +146,7 @@ static uint16_t drum_pattern(int lane, int phrase, int pulse, int energy, unsign
 static uint16_t preview_lane(int lane) {
     int live = jam_playing && jam_mode == JAM_LIVE;
     return drum_pattern(lane, live ? phrase_bar : 0, jam_knobs[PULSE], jam_knobs[ENERGY],
-                        live ? bass_steps : 0x1489u, live ? style : 0);
+                        live ? bass_steps : 0x1489u, live ? style : 0,jam_set.parts[BAND_FEEL],CUE_NONE);
 }
 
 int jam_drum_mask(int lane, int view) {
@@ -195,7 +211,10 @@ static void roll_drums(int lane) {
 
 static void roll_lead(int ending_only) {
     double_pending = 0;
-    if (!ending_only) ++jam_set.opening;
+    if (!ending_only) {
+        ++jam_set.opening;
+        jam_set.motif = (JamMotif){0};
+    }
     ++jam_set.ending;
     if (!ending_only || jam_set.version < 4) jam_require_version(RIFF_CYCLE_VERSION);
 }
@@ -571,8 +590,8 @@ static void bar_start(int cut) {
     if (take)
         while (cursor < take->count && take->events[cursor].tick < phrase_bar * BAR)
             ++cursor;
-    bass_steps = current.riff_bar ? 0x4509u : 0x1489u;
-    if (live_parts[BASS_RIFF] == 1) bass_steps = 0x1489u;
+    int feel = live_parts[BAND_FEEL];
+    bass_steps = feels[feel].bass[live_parts[BASS_RIFF] == 1 ? 0 : current.riff_bar];
     if (live_parts[BASS_RIFF] > 2 && phrase_bar == live_parts[BASS_RIFF]-1) bass_steps ^= 0x0220;
     int shift = live_parts[BASS_SYNC];
     bass_steps = ((bass_steps << shift) | (bass_steps >> (16-shift))) & 65535u;
@@ -597,7 +616,7 @@ static void bar_start(int cut) {
     }
     for (int l=0; l<LANES; ++l)
         bar_drums[l] = lock_mask() & (1u<<DRUMS) ? 0 :
-            drum_pattern(l,phrase_bar,current.knobs[PULSE],current.knobs[ENERGY],bass_steps,style);
+            drum_pattern(l,phrase_bar,current.knobs[PULSE],current.knobs[ENERGY],bass_steps,style,feel,bar_cue);
     uint16_t both = bar_drums[OPEN_HAT] & bar_drums[CLOSED_HAT];
     uint16_t open_wins = both & jam_set.hits[OPEN_HAT] & ~jam_set.hits[CLOSED_HAT];
     bar_drums[OPEN_HAT] &= ~(both & ~open_wins);
@@ -662,8 +681,12 @@ static void play_step(int step) {
     const int energy = current.knobs[ENERGY], pulse = current.knobs[PULSE];
     const int accent = 1 << step;
     const unsigned riff = bass_steps;
-    const int fill = phrase_bar == 3 && step >= 12 && style == 3 && energy >= 48;
-    const JamChord chord = (jam_locks & (1u<<KEYS)) ? jam_resolve(&live_harmony,live_root,phrase_bar) : current.harmony;
+    const int feel = live_parts[BAND_FEEL];
+    const int fill = step >= 12 && (bar_cue == CUE_FILL || (phrase_bar == 3 && style == 3 && energy >= 48));
+    JamChord chord = current.harmony;
+    if (current.turn.enabled && step >= 8) chord = current.turn.chord;
+    else if (!current.turn.enabled && !live_harmony.turn.enabled && (jam_locks & (1u<<KEYS)))
+        chord = jam_resolve(&live_harmony,live_root,phrase_bar);
     const int root = 36 + chord.root + 12*(live_parts[BASS_OCT]-1);
     unsigned motif = live_harmony.melody, mask = jam_scale_mask(&live_harmony);
     if (riff & accent) {
@@ -685,7 +708,9 @@ static void play_step(int step) {
             int other = degree == third ? jam_chord_interval(chord, 2) : third;
             degree = (mask & (1u << ((scale_root + other) % 12))) ? other : 0;
         }
-        hit(BASS, root + degree, step ? 90 : 114, 1+(step == 0 ? 61 : 28)*live_parts[BASS_GATE]/64);
+        int gate = feel ? feels[feel].bass_gate : step == 0 ? 61 : 28;
+        if (feel == FEEL_DANCE && step%8 == 6) degree = 12;
+        hit(BASS, root + degree, step ? 90 : 114, 1+gate*live_parts[BASS_GATE]/64);
     }
     for (int l=0; l<LANES; ++l) {
         if (!(bar_drums[l] & accent)) continue;
@@ -697,6 +722,7 @@ static void play_step(int step) {
     }
     if (!fill && !(riff & accent) && !(style == 2 && energy < 50)) {
         int comp = (step == 2 || step == 6 || (step == 14 && energy >= 60)) && (energy >= 42 || step == 6);
+        if (feel) comp = (feels[feel].chord & accent) != 0;
         int density = live_parts[CH_DENSITY]-64;
         if ((int)step_hash(phrase_bar,step) < (density < 0 ? -density : density)*3)
             comp = density > 0;
@@ -706,6 +732,8 @@ static void play_step(int step) {
             if (chord.quality == FIFTH_CHORD && voices > 2) voices = 2;
             if (chord.extension == TRIAD && voices > 3) voices = 3;
             int length = pulse >= 80 ? 16 : step == 14 && energy < 78 ? 60 : 32;
+            if (feel == FEEL_FUNK) length = 16;
+            if (feel == FEEL_HALF) length = 72;
             for (int n = 0; n < voices; ++n) {
                 int voice = n;
                 if (chord.extension >= NINTH && n == 0) voice = 4;

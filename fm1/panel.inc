@@ -250,6 +250,8 @@ static void ui_input_only(void) {
     if (page != old_page || part_editor != old_editor)
         for (int i=0; i<5; ++i) turns[i].direction = 0;
     int algorithm = plat_enc(EN_ALGO);
+    if (algorithm && page == PAGE_JAM)
+        jam_part_knob(BAND_FEEL,jam_part_value(BAND_FEEL)+algorithm);
     if (algorithm && part_page()) {
         int k = jam_page_control(part_editor,-1);
         jam_part_knob(k,jam_part_value(k)+(page == PAGE_MIXER ? knob_delta(4,algorithm) : algorithm));
@@ -466,13 +468,15 @@ static void ui_frame(void) {
         label[3]='B';
         label[4]=!jam_take(1) ? '-' : jam_dirty & 2 ? '*' : '+';
         label[5]=0;
-        status=label;
+        draw_text_box(0,120,92,&FONT_S,label,C_HI,1);
+        status=jam_control_choice(BAND_FEEL,jam_part_value(BAND_FEEL));
     }
     if (lead_page()) {
         draw_text_box(0,120,110,&FONT_S,(jam_locks & (1u<<LEAD)) ? "LOCKED" : jam_lead_enabled() ? "LEAD ON" : "LEAD OFF",C_WHITE,1);
         draw_text_box(110,120,130,&FONT_S,status,C_HI,1);
     } else if (page == PAGE_SCALE)
         draw_text_box(94,120,146,&FONT_S,status,C_HI,0);
+    else if (page == PAGE_JAM) draw_text_box(92,120,148,&FONT_S,status,C_HI,1);
     else draw_text_box(0,120,240,&FONT_S,status,C_HI,1);
     for (int i = 0; i < 4; ++i) {
         int k = part_page() ? jam_page_control(part_editor,i) : pages[page].knobs[i];

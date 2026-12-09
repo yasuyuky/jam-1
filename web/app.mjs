@@ -84,6 +84,10 @@ function buildPartPage() {
 moduleReady.then(module=>{
   schema=new WebAssembly.Instance(module).exports;
   schema.jam_init();
+  const feel=schema.jam_page_control(19,-1);
+  for(let i=0;i<=schema.jam_part_max(feel);i++)
+    el("bandFeel").add(new Option(cstring(schema,schema.jam_control_choice(feel,i)),i));
+  el("bandFeel").onchange=()=>run(()=>request("partKnob",feel,Number(el("bandFeel").value)));
   buildPartPage();
   const slots=Array.from({length:4},(_,slot)=>Array.from({length:8},(_,i)=>schema.jam_global_value(i,slot)));
   const chords=Array.from({length:4},(_,i)=>schema.jam_chord_info(i));
@@ -216,6 +220,8 @@ function update(s,name,parts=partValues) {
   el("bar").value=String(bar).padStart(3,"0");
   el("beat").value=playing?(1+Math.floor(tick/96))+" / 4":"– / 4";
   el("play").textContent=playing?"Stop":"Play";
+  el("break").disabled=el("fill").disabled=!playing || mode!==-1 || queued>=0;
+  if(schema) el("bandFeel").value=parts[schema.jam_page_control(19,-1)]??0;
   if(document.activeElement!==el("name")) el("name").value=name;
   el("order").textContent=s.slice(16).map(x=>x?"B":"A").join(" ")||"—";
   ["a","b"].forEach((id,i)=>{

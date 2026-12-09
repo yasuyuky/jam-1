@@ -24,7 +24,8 @@ const JamPage jam_pages[EDIT_PAGES] = {
     LANE_PAGE("CLOSED HAT 5/6", CLOSED_HAT),
     LANE_PAGE("CLAP 6/6", CLAP),
     [LD_TIMING] = {"LEAD TIMING 6/6", LEAD_SOUND, {LEAD_REPEAT,-1,-1,-1}},
-    [GLOBAL_MIX] = {"MIXER 4/4", MIX_PINGS, {MIX_DRUMS,MIX_BASS,MIX_CHORD,MIX_LEAD}}};
+    [GLOBAL_MIX] = {"MIXER 4/4", MIX_PINGS, {MIX_DRUMS,MIX_BASS,MIX_CHORD,MIX_LEAD}},
+    [GLOBAL_GROOVE] = {"GROOVE 1/4", BAND_FEEL, {-1,-1,-1,-1}}};
 
 int jam_page_control(int page, int knob) {
     if ((unsigned)page >= EDIT_PAGES || knob < -1 || knob > 3)
@@ -68,7 +69,8 @@ static const Control *control_at(int k) {
         {"Range",1,1,3}, {"Leap",48,0,127}, {"Length",76,1,127}, {"Rest",80,0,127},
         {"Level",96,0,127}, {"Bright",88,0,127}, {"Register",1,0,2}, {"Echo",24,0,127},
         {"Sound",4,1,SOUND_MALLET}, {"Lead",0,0,1}, {"Repeat",REPEAT_NORMAL,REPEAT_HALF,REPEAT_DOUBLE},
-        {"Drums",127,0,127}, {"Bass",127,0,127}, {"Chord",127,0,127}, {"Lead",127,0,127}, {"Pings",127,0,127}
+        {"Drums",127,0,127}, {"Bass",127,0,127}, {"Chord",127,0,127}, {"Lead",127,0,127}, {"Pings",127,0,127},
+        {"Feel",0,0,FEEL_DANCE}, {"Reply",0,0,REPLY_REVERSE}
     };
     if (k >= LEAD_RANGE) return &performance[k - LEAD_RANGE];
     return k < LANE_BASE ? &controls[k] : &lane_controls[(k - LANE_BASE) % L_PARAMS];
@@ -90,6 +92,14 @@ const char *jam_control_choice(int k, int v) {
         return "";
     if (k == KEY_SOUND || k == PING_SOUND || k == LEAD_SOUND)
         return keys[v];
+    if (k == BAND_FEEL) {
+        static const char *const feels[] = {"Classic","Half-time","Funk","Four-floor"};
+        return feels[v];
+    }
+    if (k == PING_REPLY) {
+        static const char *const replies[] = {"Classic","Copy","Reverse"};
+        return replies[v];
+    }
     if (k == LEAD_REPEAT) {
         static const char *const repeat[] = {"1/2x","1x","2x"};
         return repeat[v];
@@ -156,6 +166,7 @@ void jam_part_knob(int k, int value) {
         for (int i = 0; i < LANES; ++i)
             jam_set.parts[LANE_BASE + i * L_PARAMS + L_SOUND] = value;
     if (k < V4_CONTROLS) jam_require_version(k >= LEAD_RANGE && jam_set.version < 4 ? RIFF_CYCLE_VERSION : 2);
+    if (k >= BAND_FEEL) jam_require_version(2);
     jam_dirty |= 4;
     jam_unguard(flags);
 }
