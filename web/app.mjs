@@ -119,6 +119,8 @@ function changeSubpage() {
   el("drumEditor").hidden=page!=="drums";
   const lead=page==="pings" && (Number(el("subpage").value)<2 || Number(el("subpage").value)===5);
   el("leadEditor").hidden=!lead;
+  el("learnEditor").hidden=!lead || Number(el("subpage").value)!==5;
+  if(el("learnEditor").hidden && visual?.learning>=0) run(()=>request("learnCancel"));
   el("pitchStrip").hidden=page!=="bass" && (page!=="pings" || lead);
   el("chordOverview").hidden=page!=="chord" && page!=="jam";
   el("releasePin").hidden=Number(el("subpage").value)===0;
@@ -158,6 +160,20 @@ el("releasePin").onclick=()=>{
 el("rollDrums").onclick=()=>run(()=>request("drumGenerate",Number(el("subpage").value)-1));
 el("subpage").onchange=changeSubpage;
 el("leadOn").onclick=()=>run(()=>request("leadToggle"));
+el("learn").onclick=()=>run(()=>request(visual?.learning>=0?"learnFinish":"learnBegin"));
+el("cancelLearn").onclick=()=>run(()=>request("learnCancel"));
+for(let note=53;note<=79;note++) {
+  const key=document.createElement("button");
+  key.textContent=["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"][note%12]+(Math.floor(note/12)-1);
+  const press=(down,event)=>run(()=>request("learnKey",[note,down],Math.floor(event.timeStamp)));
+  key.onpointerdown=event=>{key.setPointerCapture(event.pointerId);press(1,event);};
+  key.onpointerup=key.onpointercancel=event=>press(0,event);
+  key.onkeydown=event=>{
+    if((event.key===" " || event.key==="Enter") && !event.repeat) {event.preventDefault();press(1,event);}
+  };
+  key.onkeyup=event=>{if(event.key===" " || event.key==="Enter") {event.preventDefault();press(0,event);}};
+  el("motifKeys").append(key);
+}
 for(const [id,ending] of [["newPhrase",false],["newEnding",true]])
   el(id).onclick=()=>{endingEdit=ending;run(()=>request("leadGenerate",Number(ending)));};
 function drawPerformance() {
@@ -175,6 +191,11 @@ function drawPerformance() {
       cell.setAttribute("aria-pressed",String(Boolean(preview&bit)));
     }));
   if(!el("leadEditor").hidden) {
+    const count=visual.learning;
+    el("learn").textContent=count>=0?"Use motif":"Learn motif";
+    el("learn").disabled=count>=0 && count<2;
+    el("cancelLearn").hidden=el("motifKeys").hidden=count<0;
+    el("learnCount").value=count<0?"":count+" / 4 notes";
     const button=el("leadOn");
     button.textContent=visual.leadOn?"Lead on":"Lead off";
     button.setAttribute("aria-pressed",String(visual.leadOn));

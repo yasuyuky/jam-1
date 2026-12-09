@@ -127,6 +127,7 @@ export function harmonyEditor(edit,generate,toggleNote) {
 
 export function performanceView(c) {
   return {
+    learning:c.jam_learn_count(),
     lead:Array.from(new Uint8Array(c.memory.buffer,c.jam_lead_view(),64)),
     endingBars:c.jam_lead_ending_bars(),leadOn:Boolean(c.jam_lead_enabled()),slot:c.jam_phrase_slot(),
     customKit:Boolean(c.jam_kit_custom()),

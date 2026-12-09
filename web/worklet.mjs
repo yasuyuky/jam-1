@@ -20,6 +20,10 @@ class JamProcessor extends AudioWorkletProcessor {
       if(cmd==="scaleNote") c.jam_toggle_scale_note(arg);
       if(cmd==="leadGenerate") c.jam_lead_generate(arg);
       if(cmd==="leadToggle") c.jam_lead_toggle();
+      if(cmd==="learnBegin") c.jam_learn_begin();
+      if(cmd==="learnCancel") c.jam_learn_cancel();
+      if(cmd==="learnKey") c.jam_learn_key(arg[0],arg[1],value);
+      if(cmd==="learnFinish") result=c.jam_learn_finish();
       if(cmd==="generate") c.jam_generate(arg);
       if(cmd==="knob") c.jam_knob(arg,value);
       if(cmd==="drumStep") c.jam_drum_step(arg[0],arg[1],Number(value));

@@ -16,6 +16,7 @@ build/web/jam.wasm: $(CORE) src/jam.h web/engine.c web/memory.c
 		$(CORE) web/engine.c web/memory.c -o $@
 
 comma := ,
+WASM_EXPORTS += jam_learn_begin jam_learn_cancel jam_learn_count jam_learn_key jam_learn_finish
 serve: web
 	$(PYTHON) -m http.server 8765 --bind 127.0.0.1 --directory build/web
 firmware:

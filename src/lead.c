@@ -282,8 +282,95 @@ static void develop_phrase(JamLeadPhrase *phrase, const JamSet *set, LeadBacking
     lead_event(phrase,landing,64,reply == FRAGMENT ? short_gate : hold,root+pitch(mask,size,target),108);
 }
 
+static JamMotif draft;
+static int learning, held_note = -1, learn_root, learn_bpm;
+static uint32_t first_ms, held_ms;
+
+void jam_learn_cancel(void) {
+    if (learning && held_note >= 0 && !jam_playing) jam_release_lead();
+    held_note = -1;
+    learning = 0;
+}
+
+void jam_learn_begin(void) {
+    jam_learn_cancel();
+    draft = (JamMotif){0};
+    learn_root = jam_set.root;
+    learn_bpm = jam_set.bpm;
+    learning = 1;
+}
+
+int jam_learn_count(void) { return learning ? draft.count : -1; }
+
+static int sixteenths(uint32_t elapsed) {
+    if (elapsed > 30000) return 32;
+    return (elapsed*learn_bpm + 7500)/15000;
+}
+
+void jam_learn_key(int note, int down, uint32_t ms) {
+    if (!learning || note < 48 || note > 84) return;
+    if (held_note >= 0 && (down || note == held_note)) {
+        int i = draft.count-1, gate = sixteenths(ms-held_ms);
+        draft.gate[i] = gate < 1 ? 1 : gate > 32-draft.step[i] ? 32-draft.step[i] : gate;
+        held_note = -1;
+        if (!jam_playing) jam_release_lead();
+    }
+    if (!down || draft.count == 4) return;
+    int i = draft.count;
+    if (!i) first_ms = ms;
+    int step = sixteenths(ms-first_ms);
+    if (i && step <= draft.step[i-1]) step = draft.step[i-1]+1;
+    if (step >= 32) return;
+    if (i && draft.gate[i-1] > step-draft.step[i-1]) draft.gate[i-1] = step-draft.step[i-1];
+    draft.pitch[i] = note-learn_root;
+    draft.step[i] = step;
+    draft.gate[i] = 1;
+    ++draft.count;
+    held_note = note;
+    held_ms = ms;
+    if (!jam_playing) {
+        static const uint8_t patches[] = {2,2,3,4,5,PATCH_BELL,PATCH_REED,PATCH_MALLET};
+        JamBar bar = {.lead = {patches[jam_set.parts[LEAD_SOUND]],jam_set.parts[LEAD_LEVEL],jam_set.parts[LEAD_BRIGHT],0}};
+        jam_note(&(JamEvent){0,2*BAR,LEAD,note,96,0},&bar);
+    }
+}
+
+int jam_learn_finish(void) {
+    if (!learning || draft.count < 2) return JAM_EMPTY;
+    uint32_t flags = jam_guard();
+    jam_learn_cancel();
+    jam_lead_generate(0);
+    jam_set.motif = draft;
+    jam_set.parts[LEAD_ON] = 1;
+    jam_unguard(flags);
+    return JAM_OK;
+}
+
+static void learned_phrase(JamLeadPhrase *phrase, const JamSet *set, LeadBacking backing, unsigned stage) {
+    const JamMotif *m = &set->motif;
+    unsigned mask = jam_scale_mask(&set->harmony);
+    int size = jam_scale_size(mask);
+    phrase->count = 0;
+    for (int pass=0; pass<2; ++pass) {
+        for (int i=0; i<m->count; ++i) {
+            int semitone = m->pitch[i];
+            int step = pass*32 + m->step[i], gate = m->gate[i]*24;
+            if (pass && i == m->count-1) {
+                int degree = (semitone/12)*size + jam_scale_size(mask & ((2u << (semitone%12))-1))-1;
+                int motion = (int)((set->ending+stage)%5)-2;
+                degree = chord_degree(set,backing_chord(set,backing,step),degree+motion,8*size);
+                semitone = pitch(mask,size,degree);
+                if ((set->ending+stage)&1) gate += 96;
+            }
+            int end = i+1 < m->count ? pass*32+m->step[i+1] : (pass+1)*32;
+            lead_event(phrase,step,end,gate,set->root+semitone,i ? 86 : 101);
+        }
+    }
+}
+
 static void plan_pass(JamLeadPhrase *phrase, const JamSet *set, LeadBacking backing, uint32_t variation) {
-    if (set->version == 4) legacy_phrase(phrase,set,backing,variation);
+    if (set->motif.count) learned_phrase(phrase,set,backing,variation);
+    else if (set->version == 4) legacy_phrase(phrase,set,backing,variation);
     else if (set->version == RIFF_VERSION) riff_phrase(phrase,set,backing,variation);
     else develop_phrase(phrase,set,backing,variation);
     for (int i=0; i<phrase->count; ++i) {

@@ -289,6 +289,7 @@ const JamTake *jam_take(int slot) {
 }
 
 void jam_reset_transport(void) {
+    jam_learn_cancel();
     jam_stop();
     jam_bar = 0;
     jam_tick = 0;

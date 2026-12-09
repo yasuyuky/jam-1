@@ -136,7 +136,7 @@ static int knob_delta(int knob, int delta) {
 static void ui_input_only(void) {
     int old_page = page, old_editor = part_editor;
     uint32_t held = plat_buttons(), keys = plat_keys();
-    uint32_t buttons = held & ~last_buttons, down = keys & ~last_keys;
+    uint32_t buttons = held & ~last_buttons, down = keys & ~last_keys, up = last_keys & ~keys;
     last_buttons = held;
     last_keys = keys;
     if (buttons & (1u << B_PLAY)) {
@@ -172,6 +172,8 @@ static void ui_input_only(void) {
         page = page < PAGE_MIXER ? page+1 : PAGE_JAM;
         if (page == PAGE_MIXER) part_editor = GLOBAL_MIX;
     }
+    int learn_page = page == PAGE_PINGS && part_editor == LD_TIMING;
+    if (!learn_page && jam_learn_count() >= 0) jam_learn_cancel();
     if (buttons & (1u << B_SEL)) {
         if (page == PAGE_JAM) {
             int band = !!(held & (1u << B_EDIT));
@@ -205,7 +207,10 @@ static void ui_input_only(void) {
             ui_say("SAVE FAILED", "");
     }
     if (buttons & (1u << B_REC)) {
-        if (page == PAGE_SET)
+        if (learn_page && (held & (1u << B_EDIT))) {
+            if (jam_learn_count() < 0) jam_learn_begin();
+            else ui_say(jam_learn_finish() ? "PLAY 2-4 NOTES" : "MOTIF READY","");
+        } else if (page == PAGE_SET)
             show_result(jam_order(-1));
         else
             capture_slot(-1);
@@ -228,7 +233,19 @@ static void ui_input_only(void) {
     if (page == PAGE_DRUMS && drum_lane() >= 0)
         for (int step = 0; step < 16; ++step)
             if (down & (1u << white[step])) jam_drum_step(drum_lane(),step,held & (1u << B_EDIT));
-    if (lead_page() && (down & (1u<<white[0]))) jam_lead_toggle();
+    if (learn_page && jam_learn_count() >= 0) {
+        uint32_t ms = plat_ms(), flags = jam_guard();
+        for (int key=0; key<NKEYS; ++key) {
+            if (up & (1u<<key)) jam_learn_key(53+key,0,ms);
+            if (down & (1u<<key)) jam_learn_key(53+key,1,ms);
+        }
+        jam_unguard(flags);
+    } else if (lead_page() && (down & (1u<<white[0]))) jam_lead_toggle();
+    if (page == PAGE_JAM && (down & ((1u<<white[7]) | (1u<<white[8])))) {
+        int cue = down & (1u<<white[8]) ? CUE_FILL : CUE_BREAK;
+        if (jam_cue(cue)) ui_say("PLAY LIVE FIRST","");
+        else ui_say(cue == CUE_FILL ? "FILL" : "BREAK","NEXT BAR");
+    }
     for (int i = 0; i < 7; ++i)
         if (down & (1u << white[i])) {
             if (page == PAGE_SET) {
@@ -530,6 +547,8 @@ static void ui_frame(void) {
                         ? (jam_mode == JAM_LIVE ? "EDITS: NEXT PHRASE" : "EDITS: NEXT LIVE")
                       : page == PAGE_SCALE && jam_set.harmony.scale == CUSTOM_SCALE ? "EDIT + KEY: TOGGLE NOTE"
                       : page == PAGE_SCALE ? "EDIT + 1 MAJ   2 MIN   3 DOR"
+                      : jam_learn_count() >= 0 ? "PLAY 2-4  EDIT+REC: USE"
+                      : page == PAGE_PINGS && part_editor == LD_TIMING ? "EDIT+REC: LEARN MOTIF"
                       : lead_page() ? "SEL: NEW  EDIT+SEL: END"
                       : page == PAGE_JAM ? "SEL: LEAD  EDIT+SEL: BAND"
                       : page == PAGE_SET ? "REC: UNDO   SAVE: STORE"

@@ -120,6 +120,7 @@ const char *jam_control_choice(int k, int v) {
 }
 
 void jam_editor_defaults(JamSet *set) {
+    set->motif = (JamMotif){0};
     set->opening = set->ending = 0;
     set->seed = 0x4a414d31u;
     set->harmony = jam_default_harmony;
