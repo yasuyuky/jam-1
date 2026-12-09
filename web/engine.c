@@ -1,4 +1,5 @@
 #include "jam.h"
+#include "app/plat.h"
 
 /* The worklet owns this instance. UI messages arrive between audio blocks. */
 uint32_t jam_guard(void) { return 0; }
@@ -19,7 +20,7 @@ int restore(unsigned n) {
 }
 void render(unsigned n) {
     if (n <= 256)
-        jam_render(stereo, n, 4096);
+        jam_render(stereo, n, plat_master());
 }
 int action(int cmd, int arg) {
     switch (cmd) {
