@@ -1,15 +1,20 @@
-import {performanceView} from "./harmony.mjs";
+import {bootPanel, readPanel, readEditor} from "./panel-state.mjs";
+
+// The first LCD frame is due 100 ms after boot. Audio time also clocks encoder and key gestures.
+const panelTime = () => 100 + Math.floor(currentTime * 1000);
 
 class JamProcessor extends AudioWorkletProcessor {
   constructor({processorOptions}) {
     super();
     this.core=new WebAssembly.Instance(processorOptions.module).exports;
-    this.core.jam_init();
-    this.core.jam_mix_seed(processorOptions.seed);
+    bootPanel(this.core,processorOptions.seed,processorOptions.stored);
     this.frames=0;
     this.port.onmessage=({data:{id,cmd,arg,value,file}})=>{
       const c=this.core;
       let result=0, bytes, capture;
+      if(cmd==="panelInput") c.panel_input(arg,value,panelTime());
+      if(cmd==="panelTurn") c.panel_turn(arg,value,panelTime());
+      if(cmd==="saveFailed") c.panel_save_failed();
       if(cmd==="action") result=c.action(arg,value);
       if(cmd==="capture") {
         const slot=arg<0 ? (c.status(7)&1) : arg;
@@ -56,19 +61,12 @@ class JamProcessor extends AudioWorkletProcessor {
   }
   report() {
     const c=this.core;
-    const state=Array.from({length:16+c.status(9)},(_,i)=>c.status(i));
-    const name=new Uint8Array(c.memory.buffer,c.set_name(),25);
-    const parts=[];
-    for(let i=0;c.jam_part_value(i)>=0;i++) parts.push(c.jam_part_value(i));
-    const visual=performanceView(c);
-    const harmony={
-      mask:c.jam_edit_mask(),
-      slots:Array.from({length:5},(_,slot)=>Array.from({length:8},(_,i)=>c.jam_global_value(i,slot))),
-      chords:Array.from({length:5},(_,i)=>c.jam_chord_info(i)),
-      played:Array.from({length:4},(_,i)=>c.jam_played_chord(i)),
-      pending:c.jam_harmony_pending(),sounding:c.jam_chord_info(-1),key:c.jam_sounding_key(),playhead:c.jam_phrase_slot()
-    };
-    this.port.postMessage({state,parts,harmony,visual,name:String.fromCharCode(...name.slice(0,name.indexOf(0)))});
+    const panel=readPanel(c,panelTime());
+    const size=c.panel_take_save();
+    const stored=size ? new Uint8Array(c.memory.buffer,c.file_ptr(),size).slice() : null;
+    const transfer=panel.pixels ? [panel.pixels.buffer] : [];
+    if(stored) transfer.push(stored.buffer);
+    this.port.postMessage({...readEditor(c),panel,stored},transfer);
   }
   process(_,outputs) {
     const c=this.core,[left,right]=outputs[0];
