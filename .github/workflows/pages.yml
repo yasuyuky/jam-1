@@ -1,0 +1,60 @@
+name: GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld python3-pil
+      - name: Fetch the JieLi toolchain and SDK inputs
+        run: |
+          mkdir -p .build/jieli .build/sdk/cpu/wl82/tools/cfg
+          release=jieli-linux-toolchains-20260730.1
+          curl -fL --retry 3 "https://jl-update.oss-cn-shenzhen.aliyuncs.com/$release.tar.xz" -o "$RUNNER_TEMP/jieli.tar.xz"
+          echo "a1545cddbc451a06bac43eb5cd96d831470c42a97c5c0b1f98879a20fc7647bd  $RUNNER_TEMP/jieli.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/jieli.tar.xz" -C .build/jieli
+          ln -s "$release" .build/jieli/toolchain
+          # Mirror of JieLi's AC79NN_SDK_V1.2.1_2023-12-13 tag. The firmware build checks all three SHA-256 digests.
+          sdk=https://raw.githubusercontent.com/amitv87/fw-AC79_AIoT_SDK/d179b4484759423312073f5fbb232501aa491047/cpu/wl82/tools
+          for file in uboot.boot cfg_tool.bin cfg/eq_cfg_hw.bin; do
+            curl -fL --retry 3 "$sdk/$file" -o ".build/sdk/cpu/wl82/tools/$file"
+          done
+      - name: Test and build site
+        run: make test site PYTHON=/usr/bin/python3
+      - uses: actions/upload-pages-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: build/site
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
