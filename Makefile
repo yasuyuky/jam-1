@@ -9,7 +9,8 @@ WASM_EXPORTS = jam_init jam_mix_seed jam_knob jam_global_value jam_global_edit j
 
 .PHONY: web serve firmware host test demo site serve-site
 web: build/web/jam.wasm
-	cp web/*.html web/*.css web/*.mjs build/web/
+	cp web/*.css web/*.mjs build/web/
+	$(PYTHON) tools/build_site.py web
 
 $(PLATFORM_READY): tools/build_fm1.py fm1/*.inc fm1/platform.patch src/*.h
 	$(PYTHON) tools/build_fm1.py host

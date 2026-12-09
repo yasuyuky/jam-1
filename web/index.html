@@ -1,17 +1,37 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#faf7f3"><title>JAM-1 · Browser emulator</title>
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css">
-</head>
-<body>
-<!-- site navigation -->
-<header><h1>JAM-1</h1><span>Pattern sets</span></header>
-<main>
 <fieldset id="instrument" aria-label="Instrument controls" disabled>
-<section aria-labelledby="jam-title">
-<h2 id="jam-title">Jam</h2>
+<div class="emu-hero">
+  <div class="emu-intro">
+    <h1>FM-1 emulator</h1>
+    <p>Press <b>PLAY</b> to start a groove. Drag a knob up or down to turn it.</p>
+    <div class="emu-links"><a href="${root}manual/">Manual</a><a href="${root}cheatsheet/">Cheat sheet</a></div>
+    <details class="gestures"><summary>Panel controls</summary>
+      <p>Hold Shift for EDIT, or hold two controls together on a touchscreen. Scroll over a knob or focus it and use the arrow keys.</p>
+      <p>With the panel focused, Space presses PLAY and Enter presses REC. Q–I and A–K play the white keys. 1–0 and minus play the black keys.</p>
+      <p>SAVE keeps the stopped set in this browser. Under <b>Set files and MIDI</b> you can download a copy.</p>
+    </details>
+  </div>
+  <figure class="instrument-figure">
+    <div class="faceplate" id="fm1" role="group" aria-label="FM-1 front panel" tabindex="0">
+      <div class="brands" aria-hidden="true"><span>M-VAVE</span><span>FM-1</span></div>
+      <div class="panel-top">
+        <div class="system-bank"><div id="system-dials"></div><div id="octaves"></div></div>
+        <div class="lcd-bezel"><canvas id="lcd" width="240" height="240" role="img" aria-label="FM-1 LCD" aria-describedby="panel-status"></canvas></div>
+        <div class="part-bank"><div id="part-dials"></div><div id="panel-buttons"></div></div>
+      </div>
+      <div class="key-tray"><div id="keybed" role="group" aria-label="Touch keys F3 to G5"></div></div>
+    </div>
+    <small class="key-scroll">Swipe the touch keys for the upper notes.</small>
+    <figcaption><span id="panel-status" role="status">Loading the emulator…</span><button id="enlarge" type="button">Enlarge screen</button></figcaption>
+  </figure>
+</div>
+<noscript>Enable JavaScript to play the emulator.</noscript>
+<dialog id="lcd-dialog" aria-labelledby="lcd-title">
+  <div class="lcd-heading"><h2 id="lcd-title">FM-1 screen</h2><button type="button" id="lcd-close" autofocus>Close</button></div>
+  <canvas id="large-lcd" width="240" height="240" role="img" aria-label="Enlarged FM-1 LCD" aria-describedby="panel-status"></canvas>
+</dialog>
+<details class="editor-section">
+<summary id="jam-title"><strong>Performance editor</strong><span>Edit the groove, harmony and individual parts.</span></summary>
+<div class="editor-body">
 <div class="clock"><output id="sourceMode">Live</output><span>Bar <output id="bar">000</output></span><span>Beat <output id="beat">– / 4</output></span><span>Chord <output id="soundingChord">Dm9</output></span></div>
 <div class="row"><button id="play" class="accent">Play</button><button id="capture">Capture</button></div>
 <div class="field control-page"><label for="page">Controls</label><select id="page"><option value="jam">Global Groove</option><option value="scale">Global Scale</option><option value="progression">Global Progression</option><option value="mixer">Global Mixer</option><option value="chord">Chord · ENV</option><option value="pings">Lead / Pings · ARP</option><option value="bass">Bass · LFO</option><option value="drums">Drums · SEQ</option></select></div>
@@ -44,10 +64,11 @@
 <button id="live" class="wide" disabled>Return to jam</button>
 <div id="replace" hidden><span>Replace take</span> <button id="replaceA">A</button> <button id="replaceB">B</button></div>
 <p id="feedback" role="status">Loading the emulator…</p>
-<noscript>Enable JavaScript to play the emulator.</noscript>
-</section>
-<section aria-labelledby="set-title">
-<h2 id="set-title">Pattern set</h2>
+</div>
+</details>
+<details class="editor-section">
+<summary id="set-title"><strong>Set files and MIDI</strong><span>Arrange takes, exchange .jam1 files and export MIDI.</span></summary>
+<div class="editor-body">
 <div class="field"><label for="name">Name</label><input id="name" value="Evening Jam" maxlength="24" required></div>
 <div class="field"><span>Playback order</span><output id="order">—</output></div>
 <div class="row"><button id="addA" disabled>Append A</button><button id="addB" disabled>Append B</button><button id="undo" disabled>Undo</button></div>
@@ -56,8 +77,7 @@
 <div class="usb"><button id="connect">Connect USB</button><span id="device">Disconnected</span></div>
 <div class="row"><button id="read" disabled>Read set</button><button id="send" disabled>Send set</button></div>
 <p id="transfer" role="status"></p>
-</section>
+</div>
+</details>
 </fieldset>
-</main>
 <script type="module" src="app.mjs"></script>
-</body></html>

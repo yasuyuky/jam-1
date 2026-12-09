@@ -3,6 +3,7 @@ import hashlib
 import shutil
 import struct
 import subprocess
+import sys
 from string import Template
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -16,12 +17,31 @@ OUT = BUILD / "site"
 PAGES = {"emu": "Emulator", "install": "Installer", "sets": "Sets", "manual": "Manual", "cheatsheet": "Cheat sheet"}
 
 
-def navigation(root, current, home=False):
-    links = [f'<a href="{root}">Home</a>'] if home else []
+def navigation(root, current):
+    links = []
     for path, label in PAGES.items():
         active = ' aria-current="page"' if path == current else ""
         links.append(f'<a href="{root}{path}/"{active}>{label}</a>')
     return '<nav class="site-nav" aria-label="Main navigation">' + " ".join(links) + "</nav>"
+
+
+def render_page(title, root, path, content, stylesheet=None):
+    layout = Template((SITE / "layout.html").read_text())
+    extra = '\n  <link rel="stylesheet" href="style.css">' if path == "emu" else ""
+    return layout.substitute(title=title, root=root, stylesheet=stylesheet or root+"site.css",
+                             extra_styles=extra, navigation=navigation(root, path), content=content)
+
+
+def emulator(root, stylesheet=None):
+    content = Template((ROOT / "web/index.html").read_text()).substitute(root=root)
+    return render_page("JAM-1 · Browser emulator", root, "emu", content, stylesheet)
+
+
+def standalone():
+    target = BUILD / "web"
+    shutil.copyfile(SITE / "site.css", target / "site.css")
+    shutil.copytree(SITE / "fonts", target / "fonts", dirs_exist_ok=True)
+    (target / "index.html").write_text(emulator("https://yasuyuky.github.io/jam-1/", "site.css"))
 
 
 def take_plot(file, name, size, left, top, font_size):
@@ -108,21 +128,18 @@ def main():
 
     shutil.copyfile(SITE / "site.css", OUT / "site.css")
     shutil.copytree(SITE / "fonts", OUT / "fonts")
-    layout = Template((SITE / "layout.html").read_text())
     for path, label in {"": "JAM-1", **PAGES}.items():
         target = OUT / path
         target.mkdir(exist_ok=True)
         if path == "emu":
             for name in ["jam.wasm", "style.css", *(f.name for f in (ROOT / "web").glob("*.mjs"))]:
                 shutil.copyfile(BUILD / "web" / name, target / name)
-            html = (BUILD / "web/index.html").read_text().replace(
-                "<!-- site navigation -->", navigation("../", path, home=True))
+            html = emulator("../")
         else:
             root = "../" if path else "./"
             content = Template((SITE / ((path or "home") + ".html")).read_text())
-            html = layout.substitute(title=f"{label} · JAM-1" if path else "JAM-1 · M-VAVE FM-1",
-                                     root=root, navigation=navigation(root, path),
-                                     content=content.substitute(product=PRODUCT, sha256=digest))
+            html = render_page(f"{label} · JAM-1" if path else "JAM-1 · M-VAVE FM-1", root, path,
+                               content.substitute(product=PRODUCT, sha256=digest))
         (target / "index.html").write_text(html)
     for name in ("fm1ota.js", "fm1pkg.js"):
         shutil.copyfile(UP / "web" / name, OUT / "install" / name)
@@ -132,4 +149,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["web"]:
+        standalone()
+    else:
+        main()

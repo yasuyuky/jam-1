@@ -1,8 +1,27 @@
 import {midiFile} from "./midi.mjs";
-import {harmonyEditor,performanceView} from "./harmony.mjs";
+import {harmonyEditor} from "./harmony.mjs";
 import {connect} from "./usb.mjs";
+import {frontPanel} from "./panel.mjs";
+import {bootPanel,readPanel,readEditor} from "./panel-state.mjs";
 
 const el=id=>document.getElementById(id);
+const storageKey="jam-1.fm1.set";
+const seed=crypto.getRandomValues(new Uint32Array(1))[0];
+let stored, panelQueue=Promise.resolve();
+try {
+  const encoded=localStorage.getItem(storageKey);
+  if(encoded && encoded.length <= 12000) stored=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+} catch { /* The panel can still play when browser storage is unavailable. */ }
+const displayPanel=frontPanel((cmd,arg,value)=>{
+  // Preserve down/up and modifier order even while the first gesture starts the audio worklet.
+  panelQueue=panelQueue.then(()=>request(cmd,arg,value)).catch(e=>{el("panel-status").textContent=e.message;});
+});
+function openLinkedEditor() {
+  if(location.hash==="#set-title" || location.hash==="#jam-title")
+    document.querySelector(location.hash).closest("details").open=true;
+}
+openLinkedEditor();
+window.addEventListener("hashchange",openLinkedEditor);
 // Keep ordinary page scrolling until the player focuses a numeric control.
 let wheelKnob, wheelDirection, wheelTime;
 document.addEventListener("wheel",event=>{
@@ -83,22 +102,21 @@ function buildPartPage() {
 }
 moduleReady.then(module=>{
   schema=new WebAssembly.Instance(module).exports;
-  schema.jam_init();
+  bootPanel(schema,seed,stored);
   const feel=schema.jam_page_control(19,-1);
   for(let i=0;i<=schema.jam_part_max(feel);i++)
     el("bandFeel").add(new Option(cstring(schema,schema.jam_control_choice(feel,i)),i));
   el("bandFeel").onchange=()=>run(()=>request("partKnob",feel,Number(el("bandFeel").value)));
   buildPartPage();
-  const slots=Array.from({length:5},(_,slot)=>Array.from({length:8},(_,i)=>schema.jam_global_value(i,slot)));
-  const chords=Array.from({length:5},(_,i)=>schema.jam_chord_info(i));
-  if(!node) {
-    harmony.update({slots,chords,mask:schema.jam_edit_mask(),played:chords,sounding:chords[0],key:schema.jam_sounding_key(),playhead:-1});
-    visual=performanceView(schema);
-    drawPerformance();
-  }
+  const initial=readEditor(schema);
+  update(initial.state,initial.name,initial.parts);
+  harmony.update(initial.harmony);
+  visual=initial.visual;
+  drawPerformance();
+  displayPanel(readPanel(schema,100),initial.state);
   el("instrument").disabled=false;
   el("feedback").textContent="Ready to play.";
-}).catch(error=>{el("feedback").textContent=error.message;});
+}).catch(error=>{el("panel-status").textContent=el("feedback").textContent=error.message;});
 const harmony=harmonyEditor(
   (control,slot,value)=>run(()=>request("global",[control,slot],value)),
   progression=>run(()=>request("generate",Number(progression))),
@@ -284,10 +302,14 @@ async function engine() {
   if(!starting) starting=(async()=>{
     const module=await moduleReady;
     await ctx.audioWorklet.addModule("worklet.mjs");
-    const seed=crypto.getRandomValues(new Uint32Array(1))[0];
-    node=new AudioWorkletNode(ctx,"jam-1",{outputChannelCount:[2],processorOptions:{module,seed}});
+    node=new AudioWorkletNode(ctx,"jam-1",{outputChannelCount:[2],processorOptions:{module,seed,stored}});
     node.port.onmessage=({data})=>{
       if(data.state) {
+        displayPanel(data.panel,data.state);
+        if(data.stored) {
+          try { localStorage.setItem(storageKey,btoa(String.fromCharCode(...data.stored))); }
+          catch { run(()=>request("saveFailed"),"panel-status"); }
+        }
         update(data.state,data.name,data.parts);
         harmony.update(data.harmony);
         visual=data.visual;
