@@ -5,7 +5,7 @@ CORE = src/parts.c src/lead.c src/harmony.c src/jam.c src/audio.c src/file.c
 CFLAGS = -std=c11 -O2 -Wall -Wextra -ffp-contract=off
 WASM_EXPORTS = jam_init jam_mix_seed jam_knob jam_global_value jam_global_edit jam_edit_mask jam_toggle_scale_note jam_generate jam_chord_info jam_sounding_key jam_harmony_pending jam_phrase_slot jam_played_chord jam_part_value jam_kit_custom jam_part_knob jam_page_control jam_control_name jam_control_choice jam_control_min jam_part_max jam_drum_generate jam_drum_step jam_drum_mask jam_pitch_step jam_lead_generate jam_lead_view jam_lead_ending_bars jam_lead_enabled jam_lead_toggle action status file_ptr audio_ptr snapshot restore render set_name rename_set saved
 
-.PHONY: web serve firmware host test demo
+.PHONY: web serve firmware host test demo site serve-site
 web: build/web/jam.wasm
 	cp web/*.html web/*.css web/*.mjs build/web/
 
@@ -19,7 +19,7 @@ comma := ,
 WASM_EXPORTS += jam_learn_begin jam_learn_cancel jam_learn_count jam_learn_key jam_learn_finish
 serve: web
 	$(PYTHON) -m http.server 8765 --bind 127.0.0.1 --directory build/web
-firmware:
+firmware build/jam-1.fwsc: src/*.c src/*.h fm1/* tools/build_fm1.py
 	$(PYTHON) tools/build_fm1.py firmware
 host: build/jam-host
 build/jam-host: $(CORE) src/wire.c src/*.h fm1/* tools/host.c tools/build_fm1.py
@@ -34,3 +34,12 @@ demo: host web
 	mkdir -p build/demo
 	build/jam-host --demo build/demo
 	node tools/export-midi.mjs build/demo/evening-jam.jam1 build/demo/evening-jam.mid
+
+site: demo
+	# Both native builds prepare the same platform tree. Finish the host build first.
+	$(MAKE) build/jam-1.fwsc
+	$(PYTHON) tools/build_site.py
+	$(PYTHON) tests/site.py build/site
+
+serve-site: site
+	$(PYTHON) -m http.server 8766 --bind 127.0.0.1 --directory build/site

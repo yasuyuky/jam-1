@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 UP = ROOT / ".build/fm1-dub"
 WORK = ROOT / ".build/platform"
 PIN = "97c320e7c91005d4881f0f76b92bdf722c47228f"
+PRODUCT = "FM-1_740001"
 
 
 def run(*args, **kwargs):
@@ -54,7 +55,7 @@ def firmware():
     spec.loader.exec_module(build)
     build.O2_UNITS = ["jam/" + f for f in ("parts.c","lead.c","harmony.c","jam.c","audio.c","file.c","wire.c")]
     build.CFLAGS += ["-DJAM_DEVICE", "-Ifirmware/src/jam"]
-    build.PRODUCT = "FM-1_740001"
+    build.PRODUCT = PRODUCT
     build.generate = fonts
     sdk = Path(os.environ.get("AC79_SDK", ROOT / ".build/sdk")).resolve()
     import hashlib
