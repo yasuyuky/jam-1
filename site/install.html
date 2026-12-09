@@ -1,0 +1,21 @@
+<article>
+  <h1>Firmware installer</h1>
+  <p class="intro">Install JAM-1 on an M-VAVE FM-1 from desktop Chrome or Edge.</p>
+  <ol>
+    <li>Back up anything you want to keep using your current firmware. If you already run JAM-1, use the <a href="../sets/">Sets page</a>.</li>
+    <li>Connect one FM-1 directly to the computer with a USB data cable. Close other MIDI apps and stop playback.</li>
+    <li>Choose <b>Install JAM-1</b> and allow MIDI SysEx access. Keep the instrument powered and connected until the update finishes.</li>
+  </ol>
+  <div class="tool">
+    <button class="button" id="install" data-product="$product" data-sha256="$sha256" disabled>Install JAM-1</button>
+    <progress id="progress" aria-label="Firmware installation" max="100" hidden></progress>
+    <p id="status" role="status">Checking the firmware package…</p>
+    <noscript>Enable JavaScript to install over USB.</noscript>
+  </div>
+  <h2>Firmware download</h2>
+  <p>For the command-line installer, download <a id="package" href="../downloads/jam-1.fwsc" download>jam-1.fwsc</a>. In a Python environment with <code>mido</code> and <code>python-rtmidi</code>, run <code>python3 tools/fm1_install.py /path/to/jam-1.fwsc</code> from the archive’s <code>fm1-dub</code> directory.</p>
+  <h2>Return to the stock firmware</h2>
+  <p>Back up your JAM-1 set first. Use the manufacturer's M-UPGRADE app and FM-1 firmware from <a href="https://www.m-vave.com/download">M-VAVE Downloads</a>.</p>
+  <p class="credit">JAM-1 is experimental GPL-3.0-only firmware. The FM-1 update tools come from Felucca by Leo Kuroshita and Hügelton Instruments, via AMB-1 and DUB-1. <a href="../downloads/jam-1-source.zip" download>Download the corresponding source and notices</a>.</p>
+</article>
+<script type="module" src="installer.mjs"></script>
