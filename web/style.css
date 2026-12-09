@@ -1,6 +1,9 @@
 :root { color-scheme: light; --paper:#faf7f3; --ink:#201d1a; --red:#9e302e; --line:#817a73; }
 * { box-sizing:border-box }
 body { margin:0 auto; padding:clamp(20px,4vw,62px); max-width:1400px; background:var(--paper); color:var(--ink); font:18px/1.4 "Iowan Old Style","Baskerville",Georgia,serif }
+.site-nav { display:flex; flex-wrap:wrap; gap:8px 20px; margin-bottom:24px; font:16px/1.5 system-ui,sans-serif }
+.site-nav a { color:inherit; text-underline-offset:4px }
+.site-nav [aria-current] { color:var(--red) }
 header { display:flex; align-items:center; gap:clamp(18px,3vw,42px); padding-bottom:22px; border-bottom:2px solid var(--ink) }
 h1,h2 { margin:0; line-height:1 }
 h1 { font-size:clamp(48px,7.8vw,100px); letter-spacing:-.045em }
@@ -39,7 +42,7 @@ input,#order { min-width:0; width:100% }
 #feedback,#transfer { min-height:1.4em; color:var(--red); margin:12px 0 0 }
 #device { color:#5d5650 }
 @media(max-width:760px) {
- main { grid-template-columns:1fr; gap:25px }
+ main { grid-template-columns:minmax(0,1fr); gap:25px }
  section:first-child { padding:0 0 20px; border-right:0; border-bottom:1px solid var(--ink) }
  section+section { padding:0 }
  .row { gap:8px }
@@ -84,3 +87,12 @@ input,#order { min-width:0; width:100% }
 #motifKeys { display:grid; grid-template-columns:repeat(auto-fit,minmax(42px,1fr)); gap:3px; margin:8px 0 }
 #motifKeys button { padding:4px 0; touch-action:none }
 #motifKeys button:active { background:var(--ink); color:var(--paper) }
+
+@media(max-width:420px) {
+ #locks { display:grid; grid-template-columns:1fr 1fr; gap:10px 20px }
+ #locks label { justify-content:space-between }
+ .field { grid-template-columns:minmax(88px,32%) minmax(0,1fr) }
+ #knobs select, .harmony-fields select, .field select { min-width:0; max-width:100% }
+ .harmony-fields label { grid-template-columns:5em minmax(0,1fr) 2em }
+ #chordTones { gap:1px; font-size:14px }
+}
