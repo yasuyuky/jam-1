@@ -1,0 +1,27 @@
+<article>
+  <h1>Sets</h1>
+  <p class="intro">A <code>.jam1</code> file holds two take slots, their playback order and the settings that shaped the performance.</p>
+  <h2>Evening Jam</h2>
+  <p>Listen to two takes with the same bass line in a sixteen-bar <b>A A B A</b> order. Download the set, choose <b>Open set</b> in the emulator, then choose <b>Play order</b>.</p>
+  <div class="actions">
+    <a class="button" href="../downloads/evening-jam.jam1" download>Download demo set</a>
+    <a href="../emu/#set-title">Open set editor</a>
+    <a href="../downloads/evening-jam.mid" download>Download MIDI</a>
+  </div>
+  <h2>Transfer over USB</h2>
+  <p>Connect an FM-1 running JAM-1 to desktop Chrome or Edge with a USB data cable. Allow MIDI SysEx access when prompted.</p>
+  <div class="tool">
+    <div class="actions"><button id="connect">Connect USB</button><span id="device">Disconnected</span></div>
+    <h3>Back up the device</h3>
+    <p>Download a snapshot of the current set, including unsaved takes.</p>
+    <button id="backup" disabled>Download device set</button>
+    <h3>Restore a file</h3>
+    <p>Stop playback on the FM-1. Sending a file replaces its saved set.</p>
+    <label for="file">Set file (.jam1)</label>
+    <input type="file" id="file" accept=".jam1">
+    <button id="send" disabled>Send set to FM-1</button>
+    <p id="status" role="status"></p>
+    <noscript>Enable JavaScript to transfer a set over USB.</noscript>
+  </div>
+</article>
+<script type="module" src="sets.mjs"></script>
