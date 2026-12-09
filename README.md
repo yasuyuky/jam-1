@@ -12,13 +12,15 @@ The GitHub Pages workflow builds and tests pull requests, then publishes `build/
 
 ## Play on a Mac
 
-The browser runs the same sequencer and synthesis code as the firmware. Install the Xcode Command Line Tools and the `wasm-ld` linker (`brew install lld`), then start the local instrument.
+The browser runs the FM-1 panel, 240 × 240 LCD renderer, sequencer and synthesizer from the JAM-1 firmware. Install the Xcode Command Line Tools and the `wasm-ld` linker (`brew install lld`), then build the local instrument. The first build fetches the pinned FM-1 platform and uses Pillow to generate its screen font.
 
 ```sh
-make serve
+python3 -m venv .build/venv
+.build/venv/bin/pip install Pillow
+make serve PYTHON=.build/venv/bin/python
 ```
 
-Open [the local instrument](http://127.0.0.1:8765) in Chrome or Edge.
+Open [the local instrument](http://127.0.0.1:8765) in Chrome or Edge. Press PLAY on the panel, drag knobs vertically and hold Shift to use EDIT with another control. The panel’s SAVE button keeps a stopped set in this browser across reloads. **Performance editor** exposes the same musical state as labelled controls. **Set files and MIDI** holds the arrangement, file and USB controls used below. The GLO display reports the browser's panel refresh rate. CPU peak and audio underruns are measured on the physical FM-1.
 
 1. Click **Play**. Turn **Pulse** up for a four-on-the-floor kick, **Energy** for busier hats and comping, **Vary** for phrase changes, and **Echo** for delay on the keys.
 2. Click **Capture** during bar 9 to keep bars 5–8 in A. Click **Take A**. When the loop starts, select **Bass** under the part locks and click **Return to jam**.
