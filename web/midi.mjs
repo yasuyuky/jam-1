@@ -20,11 +20,13 @@ function track(name, events, end) {
 }
 export function midiFile(file) {
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
-  const extended = file[4] === 8;
+  const extended = file[4] >= 8;
   const version = extended ? file.at(-6) : file[4];
-  const recipeEnd = file.length - 4 - (extended ? file.at(-5)+2 : 0);
+  const controls = file.length - 4 - (extended ? file.at(-5)+2 : 0);
+  const takeCount = (file[5]&1)+(file[5]>>1);
+  const recipeEnd = controls - (file[4]===9 ? 13+4+16*takeCount : 0);
   // Extended controls store Repeat first, then the five mixer channels.
-  const faders = extended ? file.subarray(recipeEnd+1,file.length-6) : [];
+  const faders = extended ? file.subarray(controls+1,file.length-6) : [];
   const level = (channel,captured)=>Math.round(captured*(faders[channel] ?? 127)/127);
   const takes = [];
   let pos = 72;

@@ -4,7 +4,8 @@
 /* v2 retains the v1 take stream for MIDI export, then appends the editor
  * settings and the actual chord heard in each captured bar. v3 uses the
  * two spare header bytes after the order for the custom interval mask. */
-enum { HARMONY_BYTES = offsetof(JamHarmony, custom_mask), HEADER = 72, META = 15, EVENT = 8, OLD_BAR = offsetof(JamBar, lead) };
+enum { HARMONY_BYTES = offsetof(JamHarmony, custom_mask), HEADER = 72, META = 15, EVENT = 8,
+       OLD_BAR = offsetof(JamBar, lead), LEAD_BAR = offsetof(JamBar, turn) };
 static int keys_patch(int patch, int version) {
     return (patch >= 2 && patch <= 5) || (version >= 2 && patch >= PATCH_BELL && patch <= PATCH_MALLET);
 }
@@ -14,6 +15,18 @@ static int bass_patch(int patch, int version) {
 static int valid_chord(JamChord chord, int max_quality) {
     return chord.root < 12 && chord.quality <= max_quality && chord.extension <= THIRTEENTH &&
            (chord.quality < FIFTH_CHORD || chord.extension == TRIAD);
+}
+
+static JamTurn read_turn(const uint8_t *p) {
+    return (JamTurn){p[0],{p[1],p[2],p[3]}};
+}
+
+static unsigned write_turn(uint8_t *p, JamTurn turn) {
+    p[0] = turn.enabled;
+    p[1] = turn.chord.root;
+    p[2] = turn.chord.quality;
+    p[3] = turn.chord.extension;
+    return sizeof(JamTurn);
 }
 
 static uint32_t get32(const uint8_t *p) {
@@ -36,14 +49,20 @@ static uint32_t checksum(const uint8_t *p, unsigned n) {
 int jam_encode(uint8_t *out, unsigned capacity) {
     int v4 = jam_set.version >= 4;
     unsigned controls = v4 ? V4_CONTROLS : OLD_CONTROLS;
-    unsigned bar_bytes = v4 ? sizeof(JamBar) : OLD_BAR;
+    unsigned bar_bytes = v4 ? LEAD_BAR : OLD_BAR;
     /* v8 appends non-default performance controls and the underlying recipe
        version so opening a legacy riff never changes its generator. */
     unsigned extra_controls = PART_CONTROLS - V4_CONTROLS;
     while (extra_controls && jam_set.parts[V4_CONTROLS + extra_controls - 1] ==
                              jam_control_default(V4_CONTROLS + extra_controls - 1))
         --extra_controls;
-    unsigned size = HEADER + 4 + (extra_controls ? extra_controls + 2 : 0);
+    int performance = jam_set.motif.count || jam_set.harmony.turn.enabled || extra_controls > BAND_FEEL-V4_CONTROLS;
+    for (int s=0; s<2; ++s) {
+        const JamTake *take = jam_take(s);
+        if (take) for (int b=0; b<4; ++b) performance |= take->bars[b].turn.enabled;
+    }
+    unsigned size = HEADER + 4 + (performance || extra_controls ? extra_controls + 2 : 0);
+    if (performance) size += sizeof(JamMotif) + sizeof(JamTurn)*(1+4*(jam_set.used[0]+jam_set.used[1]));
     for (int s = 0; s < 2; ++s)
         if (jam_take(s))
             size += 4 * META + 2 + EVENT * jam_take(s)->count;
@@ -55,7 +74,7 @@ int jam_encode(uint8_t *out, unsigned capacity) {
     for (int i = 0; i < HEADER; ++i)
         out[i] = 0;
     put32(out, 0x314d414au);
-    out[4] = extra_controls ? EXTENDED_SET_VERSION : jam_set.version;
+    out[4] = performance ? PERFORMANCE_SET_VERSION : extra_controls ? EXTENDED_SET_VERSION : jam_set.version;
     out[5] = jam_set.used[0] | (jam_set.used[1] << 1);
     out[6] = jam_set.bpm;
     out[7] = jam_set.root;
@@ -119,7 +138,17 @@ int jam_encode(uint8_t *out, unsigned capacity) {
             }
         }
     }
-    if (extra_controls) {
+    if (performance) {
+        const uint8_t *m = (const uint8_t *)&jam_set.motif;
+        for (unsigned i=0; i<sizeof(JamMotif); ++i) out[off++] = m[i];
+        off += write_turn(out+off,jam_set.harmony.turn);
+        for (int s=0; s<2; ++s) {
+            const JamTake *take = jam_take(s);
+            if (!take) continue;
+            for (int b=0; b<4; ++b) off += write_turn(out+off,take->bars[b].turn);
+        }
+    }
+    if (performance || extra_controls) {
         for (unsigned i=0; i<extra_controls; ++i) out[off++] = jam_set.parts[V4_CONTROLS+i];
         out[off++] = jam_set.version;
         out[off++] = extra_controls;
@@ -129,7 +158,7 @@ int jam_encode(uint8_t *out, unsigned capacity) {
 }
 
 int jam_decode(const uint8_t *p, unsigned size, JamSet *out) {
-    if (size < HEADER + 4 || size > MAX_FILE || get32(p) != 0x314d414au || (p[4] < 1 || p[4] > EXTENDED_SET_VERSION) || p[5] > 3 ||
+    if (size < HEADER + 4 || size > MAX_FILE || get32(p) != 0x314d414au || (p[4] < 1 || p[4] > PERFORMANCE_SET_VERSION) || p[5] > 3 ||
         p[6] < 64 || p[6] > 180 || p[7] > 11 || get32(p + 8) != size || p[36] ||
         p[37] > MAX_ORDER || get32(p + size - 4) != checksum(p, size - 4))
         return 0;
@@ -139,16 +168,37 @@ int jam_decode(const uint8_t *p, unsigned size, JamSet *out) {
     jam_editor_defaults(out);
     out->version = p[4];
     unsigned end = size - 4;
-    if (out->version == EXTENDED_SET_VERSION) {
+    int performance = p[4] == PERFORMANCE_SET_VERSION;
+    if (out->version >= EXTENDED_SET_VERSION) {
         unsigned count = p[--end];
         out->version = p[--end];
-        if (!count || count > PART_CONTROLS-V4_CONTROLS || end < HEADER+count ||
+        if ((!performance && !count) || count > (performance ? PART_CONTROLS : BAND_FEEL)-V4_CONTROLS || end < HEADER+count ||
             out->version < 1 || out->version > RIFF_CYCLE_VERSION) return 0;
         end -= count;
         for (unsigned i=0; i<count; ++i) {
             int k = V4_CONTROLS+i, value = p[end+i];
             if (value < jam_control_min(k) || value > jam_part_max(k)) return 0;
             out->parts[k] = value;
+        }
+    }
+    unsigned turns = 0;
+    if (performance) {
+        unsigned bytes = sizeof(JamMotif) + sizeof(JamTurn)*(1+4*((p[5]&1)+(p[5]>>1)));
+        if (end < HEADER+bytes || out->version < 2) return 0;
+        end -= bytes;
+        unsigned at = end;
+        JamMotif *m = &out->motif;
+        for (unsigned i=0; i<sizeof *m; ++i) ((uint8_t *)m)[i] = p[at++];
+        if (m->count == 1 || m->count > 4 || (m->count && (m->step[0] || out->version < RIFF_CYCLE_VERSION))) return 0;
+        for (int i=0; i<m->count; ++i)
+            if (m->pitch[i] < 37 || m->pitch[i] > 84 || m->step[i] >= 32 || !m->gate[i] ||
+                m->step[i]+m->gate[i] > (i+1 < m->count ? m->step[i+1] : 32)) return 0;
+        turns = at+sizeof(JamTurn);
+        while (at < end+bytes) {
+            JamTurn turn = read_turn(p+at);
+            if (turn.enabled > 1 || !valid_chord(turn.chord,ROOT_CHORD)) return 0;
+            if (at == end+sizeof(JamMotif)) out->harmony.turn = turn;
+            at += sizeof(JamTurn);
         }
     }
     if (out->version >= 3) {
@@ -188,6 +238,10 @@ int jam_decode(const uint8_t *p, unsigned size, JamSet *out) {
                 dst[j] = p[off++];
             }
             JamBar *bar = &t->bars[b];
+            if (performance) {
+                bar->turn = read_turn(p+turns);
+                turns += sizeof(JamTurn);
+            }
             bar->ping_patch = bar->patch[KEYS];
             bar->ping_tone = bar->tone[KEYS];
             bar->ping_level = bar->level[KEYS];
@@ -220,7 +274,7 @@ int jam_decode(const uint8_t *p, unsigned size, JamSet *out) {
     if (out->version == 1) return off == end;
     int v4 = out->version >= 4;
     unsigned controls = v4 ? V4_CONTROLS : OLD_CONTROLS;
-    unsigned bar_bytes = v4 ? sizeof(JamBar) : OLD_BAR;
+    unsigned bar_bytes = v4 ? LEAD_BAR : OLD_BAR;
     unsigned extra = HARMONY_BYTES + controls + 8 + 8*v4 + LANES * 5 +
                      (out->used[0] + out->used[1]) * 4 * (bar_bytes - META);
     if (end - off != extra) return 0;
@@ -272,4 +326,5 @@ int jam_decode(const uint8_t *p, unsigned size, JamSet *out) {
 }
 _Static_assert(OLD_BAR == 37 && OLD_CONTROLS == 67 && HARMONY_BYTES == 24 && sizeof(JamChord) == 3 && offsetof(JamBar,harmony) == META && sizeof(JamEvent) == EVENT, "Unexpected event layout");
 
-_Static_assert(HEADER + 4 + 2*(4*sizeof(JamBar) + 2 + EVENT*MAX_EVENTS) + HARMONY_BYTES + PART_CONTROLS + 18 + LANES*5 <= MAX_FILE, "Full set must fit the USB transfer buffer");
+_Static_assert(sizeof(JamMotif) == 13 && sizeof(JamTurn) == 4 && LEAD_BAR == 41, "Unexpected performance layout");
+_Static_assert(HEADER + 4 + 2*(4*sizeof(JamBar) + 2 + EVENT*MAX_EVENTS) + HARMONY_BYTES + PART_CONTROLS + 18 + LANES*5 + sizeof(JamMotif) + sizeof(JamTurn) <= MAX_FILE, "Full set must fit the USB transfer buffer");
