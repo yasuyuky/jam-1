@@ -316,6 +316,8 @@ function run(fn,output="feedback") {
 async function action(cmd,value=-1) { await request("action",cmd,value); }
 function button(id,fn,output) { el(id).onclick=()=>run(fn,output); }
 button("play",async()=>{await action(0);el("feedback").textContent=state[0]?"Playing.":"Stopped.";});
+for(const [id,cue] of [["break",1],["fill",2]])
+  button(id,async()=>{await action(7,cue);el("feedback").textContent=(cue===1?"Break":"Fill")+" queued for the next bar.";});
 for(const [id,band] of [["rollLead",false],["rollBand",true]]) {
   button(id,async()=>{
     await action(6,Number(band));

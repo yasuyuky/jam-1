@@ -140,6 +140,9 @@ static uint16_t drum_pattern(int lane, int phrase, int pulse, int energy, unsign
         if ((int)step_hash(seed + (lane+1)*17u + (variation ? arrangement*3u : 0u),i) < chance)
             mask |= 1u << i;
     }
+    if (cue == CUE_BREAK) return 0;
+    if (cue == CUE_FILL && lane == SNARE) mask |= 0x7000;
+    if (cue == CUE_FILL && lane == CLAP) mask |= 0x8000;
     return (mask & ~jam_set.pins[lane]) | jam_set.hits[lane];
 }
 
@@ -323,6 +326,15 @@ void jam_stop(void) {
     jam_playing = 0;
     jam_pending = NO_QUEUE;
     jam_release();
+}
+
+int jam_cue(int cue) {
+    if (cue != CUE_BREAK && cue != CUE_FILL) return JAM_INVALID;
+    uint32_t flags = jam_guard();
+    int live = jam_playing && jam_mode == JAM_LIVE && jam_pending < 0;
+    if (live) pending_cue = cue;
+    jam_unguard(flags);
+    return live ? JAM_OK : JAM_WAIT;
 }
 
 void jam_start(int mode) {
@@ -712,6 +724,7 @@ static void answer_lead(int room) {
 }
 
 static void play_step(int step) {
+    if (bar_cue == CUE_BREAK) return;
     const int energy = current.knobs[ENERGY], pulse = current.knobs[PULSE];
     const int accent = 1 << step;
     const unsigned riff = bass_steps;
