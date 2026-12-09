@@ -318,6 +318,8 @@ void jam_init(void) {
 void jam_mix_seed(uint32_t entropy) { jam_set.seed ^= entropy; }
 
 void jam_stop(void) {
+    pending_cue = bar_cue = CUE_NONE;
+    reply.count = reply.due = 0;
     jam_playing = 0;
     jam_pending = NO_QUEUE;
     jam_release();
@@ -443,6 +445,10 @@ static unsigned lead_variation(unsigned pass, unsigned vary) {
 }
 
 static void bar_start(int cut) {
+    bar_cue = jam_mode == JAM_LIVE ? pending_cue : CUE_NONE;
+    pending_cue = CUE_NONE;
+    if (cut || bar_cue == CUE_BREAK || !jam_set.parts[KEY_ANSWER] ||
+        (jam_locks & (1u<<KEYS))) reply.count = reply.due = 0;
     unsigned free_id = 0;
     for (; free_id < HISTORY; ++free_id) {
         int used = history[free_id].pinned;
@@ -459,6 +465,7 @@ static void bar_start(int cut) {
     newbar->lead_cut = filled && jam_mode == JAM_LIVE && (lock != lead_locked ||
         (!lock && (retime || live_parts[LEAD_ON] != jam_set.parts[LEAD_ON])));
     if (newbar->lead_cut) {
+        reply.count = reply.due = 0;
         lead_until = 0;
         jam_release_lead();
     }
@@ -656,7 +663,16 @@ static void bar_start(int cut) {
 }
 
 static void sound_event(JamEvent e) {
-    if (e.part == LEAD) lead_until = next_tick + e.length;
+    if (e.part == LEAD) {
+        lead_until = next_tick + e.length;
+        reply.first = reply.last;
+        reply.last = e.note;
+        reply.spacing = next_tick-reply.last_tick;
+        reply.last_tick = next_tick;
+        reply.count = reply.count ? 2 : 1;
+        reply.answered = 0;
+        reply.due = 0;
+    }
     if (e.part == CONTROL)
         current.knobs[e.note] = e.velocity;
     e.tick = jam_tick;
@@ -676,6 +692,23 @@ static void hit(int part, int note, int vel, int length) {
 /* A borrowed chord can supply a target between two notes of the live scale. */
 static int scale_degree_below(unsigned mask, int pitch) {
     return jam_scale_size(mask & ((2u << pitch) - 1)) - 1;
+}
+
+static void answer_lead(int room) {
+    if (reply.count != 2 || reply.answered || !reply.spacing || next_tick < lead_until) return;
+    /* Keep the complete answer inside this rest and this bar's live settings. */
+    if (room > BAR-jam_tick) room = BAR-jam_tick;
+    if ((unsigned)room <= reply.spacing) return;
+    int reverse = live_parts[PING_REPLY] == REPLY_REVERSE;
+    int octave = 12*(live_parts[PING_OCT]-1);
+    int gate = live_parts[PING_GATE], velocity = live_parts[PING_VELOCITY];
+    JamEvent first = {0,gate,KEYS,limit((reverse ? reply.last : reply.first)+octave),velocity,1};
+    if (first.length > reply.spacing) first.length = reply.spacing;
+    reply.second = (JamEvent){0,gate,KEYS,limit((reverse ? reply.first : reply.last)+octave),velocity,1};
+    if (reply.second.length > room-reply.spacing) reply.second.length = room-reply.spacing;
+    reply.due = next_tick+reply.spacing;
+    reply.answered = 1;
+    sound_event(first);
 }
 
 static void play_step(int step) {
@@ -749,6 +782,10 @@ static void play_step(int step) {
             int answer = live_parts[KEY_ANSWER];
             int answer_bar = current.riff_bar && (style == 2 || answer >= ANSWER_MORE);
             if ((answer_bar || answer == ANSWER_MOST) && !(lock_mask() & (1u<<KEYS))) {
+                if (live_parts[PING_REPLY]) {
+                    answer_lead(lead_room[step]);
+                    return;
+                }
                 int offset = step_hash(motif+phrase_bar,step) < live_parts[PING_VAR] ? 2 : 0;
                 int target = chord.root + jam_chord_interval(chord, step < 8 ? 1 : 2);
                 int anchor = scale_degree_below(mask, (target - live_root + 12) % 12);
@@ -824,6 +861,10 @@ void jam_clock(void) {
             JamEvent e = lead_phrase.notes[lead_cursor++];
             e.note += 12*(live_parts[LEAD_REGISTER]-1);
             sound_event(e);
+        }
+        if (reply.due && reply.due == next_tick) {
+            if (!(lock_mask() & (1u<<KEYS))) sound_event(reply.second);
+            reply.due = 0;
         }
         int step = jam_tick / 24;
         if (jam_tick % 24 == ((step & 1) ? bar_swing : 0))
