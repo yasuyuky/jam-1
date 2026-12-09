@@ -42,6 +42,9 @@ def check(site):
 
     home = pages[site / "index.html"]
     assert {"emu/", "install/", "sets/", "manual/", "cheatsheet/"} <= set(home.links)
+    assert "disabled" in pages[site / "emu/index.html"].ids["instrument"], "Controls must wait for the emulator"
+    transfers = pages[site / "sets/index.html"].ids
+    assert all("disabled" in transfers[key] for key in ("connect", "file", "backup", "send"))
     downloads = site / "downloads"
     firmware = (downloads / "jam-1.fwsc").read_bytes()
     install = pages[site / "install/index.html"].ids["install"]

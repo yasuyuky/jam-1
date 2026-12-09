@@ -96,6 +96,8 @@ moduleReady.then(module=>{
     visual=performanceView(schema);
     drawPerformance();
   }
+  el("instrument").disabled=false;
+  el("feedback").textContent="Ready to play.";
 }).catch(error=>{el("feedback").textContent=error.message;});
 const harmony=harmonyEditor(
   (control,slot,value)=>run(()=>request("global",[control,slot],value)),

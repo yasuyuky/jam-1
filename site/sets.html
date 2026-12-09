@@ -11,14 +11,14 @@
   <h2>Transfer over USB</h2>
   <p>Connect an FM-1 running JAM-1 to desktop Chrome or Edge with a USB data cable. Allow MIDI SysEx access when prompted.</p>
   <div class="tool">
-    <div class="actions"><button id="connect">Connect USB</button><span id="device">Disconnected</span></div>
+    <div class="actions"><button id="connect" disabled>Connect USB</button><span id="device">Disconnected</span></div>
     <h3>Back up the device</h3>
     <p>Download a snapshot of the current set, including unsaved takes.</p>
     <button id="backup" disabled>Download device set</button>
     <h3>Restore a file</h3>
     <p>Stop playback on the FM-1. Sending a file replaces its saved set.</p>
     <label for="file">Set file (.jam1)</label>
-    <input type="file" id="file" accept=".jam1">
+    <input type="file" id="file" accept=".jam1" disabled>
     <button id="send" disabled>Send set to FM-1</button>
     <p id="status" role="status"></p>
     <noscript>Enable JavaScript to transfer a set over USB.</noscript>
