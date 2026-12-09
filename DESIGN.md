@@ -154,7 +154,7 @@ Reserve the bottom band for four knob faces aligned with K1–K4. Draw a dim cir
 3. Add drum generation, pins and per-part voices. Verify all sixteen key-to-step positions, repeated SEQ wraparound, isolated lane regeneration, hat choke and independent chord/ping timbres. Test the densest supported phrase against the capture budget and measure display refresh with audio running on the FM-1.
 4. Version the native set format for independent voice IDs, live generation settings, seeds, written chords and drum pins. Continue reading v1 takes with their shared keyboard patch and original event timing. Save and reopen a new set and check both the rendered performance and the editable generation state. Keep MIDI export based on the realized notes and timing.
 
-The shared delay division, feedback and per-part sends remain a later Global FX page. Other follow-ups include a phrase-only lock for auditioning a sound over captured notes, bass articulation and approach notes, kick alignment with the bass, fill/break/drop cues and selective mutation of a take's last bar.
+The shared delay division, feedback and per-part sends remain a later Global FX page. Other follow-ups include a phrase-only lock for auditioning a sound over captured notes and selective mutation of a take's last bar.
 
 ## Lead part
 
@@ -208,3 +208,37 @@ Capture Lead after timing and gate decisions, with its own voice identity and pe
 2. Regenerate the ending twice during bar 3. Compare both opening bars tick for tick, including a sustain into bar 3. Verify the current pass finishes as heard and the latest ending plays in bars 3–4 of the next pass. Repeat with a transposed root and a one-note Custom scale.
 3. Capture A, lock its Lead, regenerate the accompaniment and capture B. Compare Lead events and sounds across A, B, save/reopen and MIDI export. Replay v1–v3 fixtures and compare their original audio.
 4. Exercise the densest arrangement, capture and USB read on the FM-1. Check the 512-event take budget and 9,000-byte transfer buffer with two full takes. Measure GLO peak load, underruns and display refresh with a sustained Lead and busy drums. Size the editable phrase representation against the measured remaining space.
+
+## Playing the same tune three ways
+
+Capture four bars in A, lock its Lead, and return to Live. On Groove, ALGORITHM selects the band's feel. The browser has a Band feel selector. Apply the choice at the next live downbeat, at the current place in the progression. Each feel supplies bass attacks and gate lengths, a kick and snare pattern, and chord accents. Bass density and sync, drum pins, chord density and the space reserved for Lead still shape the result. Classic uses the original Pulse-driven accompaniment.
+
+| Feel | Bass | Drums | Chord |
+| --- | --- | --- | --- |
+| Half-time | Hold the root. Place a second attack late in the bar. | Kick on one, main snare on three. | Leave the downbeat open and answer the held bass. |
+| Funk | Alternate two short syncopated figures. | Kick accents the riff against a backbeat on two and four. | Clip the offbeat chords, leaving holes for the bass. |
+| Four-floor | Offbeat eighths alternating low notes and octaves. | Kick on all four beats, snare on two and four. | Answer on beats two and four. |
+
+### Play an opening and hear a reply
+
+Lead Timing accepts a two- to four-note opening. Start learning with EDIT + REC, play the keys, then press EDIT + REC to use it. Changing pages discards the draft. In the browser use Learn motif, the note buttons, and Use motif or Cancel. Audition the keys while stopped. While running, the band finishes the current phrase. Measure attacks from the first key press and gates from key release, quantize to sixteenths at the tempo when learning started, and fit the opening into two bars. A new attack ends the preceding note. Rest for part of a beat between two short attacks to put that silence in the tune.
+
+Keep the opening's pitches relative to the key, including accidentals. The second half recalls the figure and aims its last note at the harmony. New ending varies that destination or its length. New phrase returns to generated openings. Repeat also applies to a learned phrase. Capture records the pitches and timing actually played.
+
+On Ping Tone, Reply selects Classic, Copy or Reverse. After two Lead attacks, use their pitches and spacing for one reply. Reverse exchanges their pitches. Answer and Division determine when a reply may start. Both notes must fit before the next Lead attack and within the bar. A captured, locked Lead supplies the same input as a live one.
+
+### Give the band a cue
+
+During Live, Groove white key 8 queues Break and key 9 queues Fill. Use the corresponding next-bar buttons in the browser. Take the latest cue on the next downbeat and clear it after one bar. A break leaves the Lead and locked parts playing while generated accompaniment rests. Existing tails ring out. A fill puts snare and clap accents on the final beat and leaves space in the keys. Drum pins still govern the fill. Capturing this passage records the break or fill in its original position.
+
+### Change harmony inside the turnaround
+
+Progression slot **4.3** is an optional written chord beginning on beat three of bar four. With slot 4 set to Em and 4.3 to A7, a D-minor opening can return through Em–A7. The four main slots retain their generated, written and hold choices. A hold across the loop inherits the last sounding chord. Latch the progression at the next four-bar boundary, and resolve bass notes, comping and Lead landing targets against the chord at their attack. Each captured bar stores its own second chord, including when a retrospective capture puts the turnaround in another position.
+
+### Persistence and listening checks
+
+The v9 file wraps the original recipe version, the learned notes, the optional turnaround, per-bar turnaround snapshots and performance controls. Cues are momentary. Their played events travel with the take. Keep the two-take, 512-event-per-take and 9,000-byte transfer limits.
+
+1. Lock A's Lead. Capture each feel at the same tempo, key and patch settings. Compare the bass and snare onsets, and compare every locked Lead attack and release across the takes.
+2. Play two short notes a beat apart. Generate a new ending. Listen for the original gap, then let Pings copy the pair and reverse it.
+3. Queue a break, then a fill in the following bar. Reopen the capture and export MIDI. Check the silent accompaniment bar, fill positions, and the chord on each side of beat three.
