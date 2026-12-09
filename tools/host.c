@@ -16,6 +16,7 @@ static int sxw_wire(const uint8_t *p, unsigned n) {
     return 0;
 }
 #include "../fm1/panel.inc"
+#include "../fm1/storage.inc"
 
 static struct {
     uint32_t tick;

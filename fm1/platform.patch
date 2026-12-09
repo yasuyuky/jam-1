@@ -1,6 +1,6 @@
 --- a/firmware/src/main.c
 +++ b/firmware/src/main.c
-@@ -123,22 +123,11 @@
+@@ -123,22 +123,12 @@
      fm1_enter_update(parm);
  }
  
@@ -27,6 +27,7 @@
 +void jam_unguard(uint32_t flags) { irq_restore(flags); }
 +static int sxw_wire(const uint8_t *p,uint32_t n) { return ota_wire_send(p,n); }
 +#include "jam/panel.inc"
++#include "jam/storage.inc"
  #include "app/main_fm1.c"
 --- a/firmware/src/app/main_fm1.c
 +++ b/firmware/src/app/main_fm1.c

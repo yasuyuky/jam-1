@@ -28,7 +28,8 @@ def prepare():
     app = WORK / "firmware/src"
     dst = app / "jam"
     shutil.copytree(ROOT / "src", dst, dirs_exist_ok=True)
-    shutil.copyfile(ROOT / "fm1/panel.inc", dst / "panel.inc")
+    for name in ("panel.inc", "storage.inc"):
+        shutil.copyfile(ROOT / "fm1" / name, dst / name)
     run("patch", "-s", "-p1", "-i", str(ROOT / "fm1/platform.patch"), cwd=WORK)
     host = (UP / "host/amb_host.c").read_text()
     host = host[host.index("#define EN_HOST 1"):host.index("/* -------------------------------------------------------------- app ---")]
