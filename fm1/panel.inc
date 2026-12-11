@@ -20,6 +20,7 @@ static const char *const slot_types[] = {"GEN","WRITE","HOLD"};
 static const char *const qualities[] = {"MAJ","MIN","DIM","SUS4","FIFTH","ROOT"};
 static const char *const extensions[] = {"TRIAD","7","MAJ7","9","13"};
 static const uint8_t white[] = {0,2,4,6,7,9,11,12,14,16,18,19,21,23,24,26};
+static const uint8_t drum_lane_keys[LANES] = {1,3,5,8,10};
 static const char *const global_labels[] = {"TEMPO","ROOT","SCALE","SWING","TYPE","ROOT","CHORD","EXT"};
 enum { SLOT_KNOB = 8 };
 static const struct {
@@ -145,6 +146,14 @@ static void ui_input_only(void) {
     if (buttons & (1u << B_HOME)) {
         page = page < PAGE_MIXER ? page+1 : PAGE_JAM;
         if (page == PAGE_MIXER) part_editor = GLOBAL_MIX;
+    }
+    if (page == PAGE_DRUMS) {
+        for (int lane = 0; lane < LANES; ++lane) {
+            if (down & (1u << drum_lane_keys[lane])) {
+                part_editor = DR_KICK + lane;
+                break;
+            }
+        }
     }
     int learn_page = page == PAGE_PINGS && part_editor == LD_TIMING;
     if (!learn_page && jam_learn_count() >= 0) jam_learn_cancel();
@@ -526,6 +535,7 @@ static void ui_frame(void) {
                         ? (jam_mode == JAM_LIVE ? "EDITS: NEXT PHRASE" : "EDITS: NEXT LIVE")
                       : page == PAGE_SCALE && jam_set.harmony.scale == CUSTOM_SCALE ? "EDIT + KEY: TOGGLE NOTE"
                       : page == PAGE_SCALE ? "EDIT + 1 MAJ   2 MIN   3 DOR"
+                      : page == PAGE_DRUMS ? "BLACK 1-5: SELECT LANE"
                       : jam_learn_count() >= 0 ? "PLAY 2-4  EDIT+REC: USE"
                       : page == PAGE_PINGS && part_editor == LD_TIMING ? "EDIT+REC: LEARN MOTIF"
                       : lead_page() ? "SEL: NEW  EDIT+SEL: END"
@@ -548,7 +558,7 @@ static void ui_frame(void) {
             if (mask & (1u << ((17 + k - jam_set.root) % 12))) leds |= 1u << k;
     }
     if (page == PAGE_DRUMS && drum_lane() >= 0) {
-        leds = 0;
+        leds = 1u << drum_lane_keys[drum_lane()];
         int preview = jam_drum_mask(drum_lane(),1);
         for (int i=0;i<16;++i)
             if (preview & (1u<<i)) leds |= 1u<<white[i];
