@@ -46,6 +46,39 @@ test("FM-1 panel gestures drive the LCD, lights and audio in the same instrument
   assert.ok(samples.every(v=>v===0));
 });
 
+test("drum black keys select the lane for white-key steps",()=>{
+  const c=new WebAssembly.Instance(module).exports;
+  bootPanel(c,123);
+  let ms=100;
+  function tap(buttons,keys=0) {
+    c.panel_input(buttons,keys,ms++);
+    c.panel_input(0,0,ms++);
+  }
+  const black=[1,3,5,8,10];
+  const titles=["KICK 2/6","SNARE 3/6","OPEN HAT 4/6","CLOSED HAT 5/6","CLAP 6/6"];
+  tap(1<<9); // SEQ opens Kit.
+  for(const lane of [4,0,2,1,3]) {
+    tap(0,1<<black[lane]);
+    const panel=readPanel(c,ms+=100);
+    assert.equal(panel.title,titles[lane]);
+    assert.ok(panel.keys & (1<<black[lane]));
+    assert.equal(c.jam_drum_mask(lane,2),0);
+  }
+
+  // Select Snare and pin step 16 in the same scan, then pin step 1 on Kick.
+  tap(0,(1<<black[1])|(1<<26));
+  tap(0,1<<black[0]);
+  tap(0,1);
+  assert.equal(c.jam_drum_mask(0,2),1);
+  assert.equal(c.jam_drum_mask(1,2),1<<15);
+  assert.equal(c.jam_drum_mask(3,2),0);
+  tap(1<<4,(1<<black[1])|(1<<26)); // EDIT releases the selected step.
+  assert.equal(c.jam_drum_mask(1,2),0);
+  assert.equal(c.jam_drum_mask(0,2),1);
+  tap(1<<9);
+  assert.equal(readPanel(c,ms+=100).title,"OPEN HAT 4/6");
+});
+
 test("EDIT + SEQ arranges a loaded set and panel SAVE restores that order on the next boot",()=>{
   const c=new WebAssembly.Instance(module).exports;
   bootPanel(c,1,reference);
