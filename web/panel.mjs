@@ -69,8 +69,7 @@ export function frontPanel(send) {
     b.setAttribute("aria-label", name + " knob");
     b.dataset.dial = index;
     b.title = name + " · Drag vertically, scroll or use the arrow keys";
-    // SELECT and PRESETS have no performance assignment in JAM-1.
-    b.disabled = index === 0 || index === 2;
+    b.disabled = index === 2; // PRESETS is unassigned.
     if (b.disabled) b.title = name + " · Unassigned in JAM-1";
     let position = index === 7 ? 32 : 0;
     const indicate = () => b.style.setProperty("--angle", (index === 7 ? -135+position*270/32 : position*12) + "deg");

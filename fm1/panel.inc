@@ -37,7 +37,34 @@ static const struct {
     [PAGE_DRUMS] = {"DRUMS", B_SEQ, {0}},
     [PAGE_SET] = {"SET", B_EDIT, {PULSE, ENERGY, VARY, ECHO}}
 };
-static const int overview[] = {[PAGE_CHORD]=CH_OV,[PAGE_PINGS]=LD_PHRASE,[PAGE_BASS]=BA_OV,[PAGE_DRUMS]=DR_KIT};
+typedef struct { uint8_t count, editors[6]; } PageGroup;
+static const PageGroup part_groups[] = {
+    [PAGE_CHORD] = {3, {CH_OV, CH_VOICING, CH_TONE}},
+    [PAGE_PINGS] = {6, {LD_PHRASE, LD_MIX, PI_OV, PI_RHYTHM, PI_TONE, LD_TIMING}},
+    [PAGE_BASS]  = {3, {BA_OV, BA_RIFF, BA_TONE}},
+    [PAGE_DRUMS] = {6, {DR_KIT, DR_KICK, DR_SNARE, DR_OPEN, DR_CLOSED, DR_CLAP}}
+};
+
+static int wrap_page(int index, int delta, int count) {
+    return (index + delta % count + count) % count;
+}
+
+static void turn_page(int delta) {
+    if (page <= PAGE_MIXER) {
+        page = wrap_page(page, delta, PAGE_MIXER + 1);
+        if (page == PAGE_MIXER) part_editor = GLOBAL_MIX;
+        return;
+    }
+    if (page == PAGE_SET) return;
+    const PageGroup *group = &part_groups[page];
+    for (int i = 0; i < group->count; ++i) {
+        if (group->editors[i] == part_editor) {
+            part_editor = group->editors[wrap_page(i, delta, group->count)];
+            return;
+        }
+    }
+}
+
 static int part_page(void) { return page >= PAGE_MIXER && page <= PAGE_DRUMS; }
 static int lead_page(void) { return page == PAGE_PINGS && (part_editor <= LD_MIX || part_editor == LD_TIMING); }
 static int ending_edit;
@@ -134,19 +161,19 @@ static void ui_input_only(void) {
     } else {
         for (int p = PAGE_CHORD; p <= PAGE_DRUMS; ++p)
             if (buttons & (1u << pages[p].button)) {
-                int first = overview[p], count = p == PAGE_DRUMS ? 6 : p == PAGE_PINGS ? 5 : 3;
-                if (p == PAGE_PINGS && page == p && part_editor == PI_TONE)
-                    part_editor = LD_TIMING;
-                else if (p == PAGE_PINGS && part_editor == LD_TIMING)
-                    part_editor = LD_PHRASE;
-                else part_editor = page == p ? first + (part_editor-first+1)%count : first;
-                page = p;
+                if (page == p) turn_page(1);
+                else {
+                    page = p;
+                    part_editor = part_groups[p].editors[0];
+                }
             }
     }
     if (buttons & (1u << B_HOME)) {
-        page = page < PAGE_MIXER ? page+1 : PAGE_JAM;
-        if (page == PAGE_MIXER) part_editor = GLOBAL_MIX;
+        if (page <= PAGE_MIXER) turn_page(1);
+        else page = PAGE_JAM;
     }
+    int select = plat_enc(EN_SELECT);
+    if (select) turn_page(select);
     if (page == PAGE_DRUMS) {
         for (int lane = 0; lane < LANES; ++lane) {
             if (down & (1u << drum_lane_keys[lane])) {
