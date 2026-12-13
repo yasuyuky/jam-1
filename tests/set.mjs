@@ -46,6 +46,50 @@ test("FM-1 panel gestures drive the LCD, lights and audio in the same instrument
   assert.ok(samples.every(v=>v===0));
 });
 
+test("SELECT scrolls within the active page group during playback",()=>{
+  const c=new WebAssembly.Instance(module).exports;
+  bootPanel(c,123,reference);
+  let ms=100;
+  function press(buttons) {
+    c.panel_input(buttons,0,ms++);
+    c.panel_input(0,0,ms++);
+  }
+  function turn(delta) { c.panel_turn(0,delta,ms++); }
+  function title() { return readPanel(c,ms+=100).title; }
+
+  press(1<<10); // Play, then queue take A on Groove.
+  c.panel_input(0,1,ms++);
+  c.panel_input(0,0,ms++);
+  const transport=()=>Array.from({length:7},(_,i)=>c.status(i));
+  const playing=transport();
+  const groups=[
+    [2,["CHORD 1/3","VOICING 2/3","CHORD TONE 3/3"]],
+    [8,["LEAD PHRASE 1/6","LEAD MIX 2/6","PINGS 3/6","PING RHYTHM 4/6","PING TONE 5/6","LEAD TIMING 6/6"]],
+    [3,["BASS 1/3","BASS RIFF 2/3","BASS TONE 3/3"]],
+    [9,["DRUM KIT 1/6","KICK 2/6","SNARE 3/6","OPEN HAT 4/6","CLOSED HAT 5/6","CLAP 6/6"]],
+    [6,["GROOVE 1/4","SCALE 2/4","PROGRESSION 3/4","MIXER 4/4"]]
+  ];
+  for(const [button,pages] of groups) {
+    press(1<<button);
+    assert.equal(title(),pages[0]);
+    for(const page of [...pages].reverse()) {
+      turn(-1);
+      assert.equal(title(),page);
+    }
+    turn(pages.length+1);
+    assert.equal(title(),pages[1]);
+    turn(-pages.length-2);
+    assert.equal(title(),pages.at(-1));
+    turn(1);
+    assert.equal(title(),pages[0]);
+  }
+  assert.deepEqual(transport(),playing);
+  press(1<<10);
+  press((1<<4)|(1<<9)); // EDIT + SEQ opens the single-page Set editor.
+  turn(-1);
+  assert.equal(title(),"SET");
+});
+
 test("drum black keys select the lane for white-key steps",()=>{
   const c=new WebAssembly.Instance(module).exports;
   bootPanel(c,123);
