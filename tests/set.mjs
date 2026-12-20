@@ -743,6 +743,32 @@ test("standalone Pings keep the full accompaniment with Lead off or locked to si
   }
 });
 
+test("chords leave space for sustained Lead and Pings, then open up in the rests",()=>{
+  const c=browserEngine();
+  c.jam_knob(2,0);
+  c.jam_lead_toggle();
+  c.jam_part_knob(c.jam_page_control(5,0),3); // Answer Most
+  c.jam_part_knob(c.jam_page_control(7,3),1); // Copy
+  c.action(0,0);
+  const file=finishTake(c);
+  const [,,,keys]=parseMidi(midiFile(file));
+  assert.deepEqual(chordAt(keys,48),[53,60]); // F3 and C4 under E4
+  assert.deepEqual(chordAt(keys,144),[53,60]);
+  assert.deepEqual(chordAt(keys,384+144),[53,60]); // F4 reply is still sounding
+  assert.deepEqual(chordAt(keys,768+48),[53,59]); // Keep F3, move C4 to B3
+  assert.deepEqual(chordAt(keys,1152+48),[62,64,65,71]);
+
+  assert.equal(load(c,file),1);
+  c.action(2,0);
+  assert.equal(c.action(3,4),0);
+  c.action(2,-1);
+  c.jam_lead_toggle();
+  c.action(0,0);
+  const [,,,locked]=parseMidi(midiFile(finishTake(c,1)));
+  assert.deepEqual(chordAt(locked,1536+48),[53,60]);
+  assert.deepEqual(chordAt(locked,1536+1152+48),[62,64,65,71]);
+});
+
 test("three band feels place bass and snare differently over the same locked Lead",()=>{
   const source=browserEngine();
   learnPair(source);
