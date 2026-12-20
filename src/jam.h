@@ -34,6 +34,7 @@ int jam_control_default(int control);
 int jam_control_min(int control);
 enum { HATS_AUTO, HATS_CLOSED, HATS_OPEN };
 enum { ANSWER_OFF, ANSWER_AUTO, ANSWER_MORE, ANSWER_MOST };
+enum { APPROACH_AUTO, APPROACH_OFF, APPROACH_ON };
 enum {
     JAM_LIVE = -1,
     JAM_SET = 2,

@@ -722,6 +722,44 @@ static int scale_degree_below(unsigned mask, int pitch) {
     return jam_scale_size(mask & ((2u << pitch) - 1)) - 1;
 }
 
+/* Approach the next root by the smallest scale step. On a tie, move toward it. */
+static int approach_interval(int root, unsigned mask) {
+    int slot = (phrase_bar+1)%4;
+    int target = playing_take && (jam_locks & (1u<<KEYS))
+        ? playing_take->bars[slot].harmony.root
+        : jam_resolve(&live_harmony,live_root,slot).root;
+    int pitch = (target-live_root+12)%12;
+    for (int distance=1; distance<=6; ++distance) {
+        int offset = target >= root ? -distance : distance;
+        if (mask & (1u << ((pitch+12+offset)%12))) return target-root+offset;
+        if (mask & (1u << ((pitch+12-offset)%12))) return target-root-offset;
+    }
+    return target-root;
+}
+
+static int bass_interval(JamChord chord, int step, unsigned mask) {
+    int octave = live_parts[BAND_FEEL] == FEEL_DANCE && step%8 == 6;
+    if (step >= 12 && current.riff_bar) {
+        int mode = live_parts[BASS_APPROACH];
+        int automatic = mode == APPROACH_AUTO && bass_ending == RIFF_APPROACH && !octave;
+        int last = !(bass_steps >> (step+1));
+        if (last && (mode == APPROACH_ON || automatic)) return approach_interval(chord.root,mask);
+        return octave || (mode == APPROACH_AUTO && bass_ending == RIFF_OCTAVE) ? 12 : 0;
+    }
+    if (octave) return 12;
+    int motif = live_harmony.melody;
+    int voice = step == 7 || step == 10 ? 2 : 0;
+    if (motif && step && ((step + phrase_bar + motif) & 1)) voice = 1 + motif%2;
+    if (!voice) return 0;
+
+    /* Keep accents on borrowed chords consonant with the live scale. */
+    int root = (chord.root-live_root+12)%12;
+    int interval = jam_chord_interval(chord,voice);
+    if (mask & (1u << ((root+interval)%12))) return interval;
+    int other = jam_chord_interval(chord,voice == 1 ? 2 : 1);
+    return mask & (1u << ((root+other)%12)) ? other : 0;
+}
+
 static void answer_lead(int room) {
     if (reply.count != 2 || reply.answered || !reply.spacing || next_tick < lead_until) return;
     /* Keep the complete answer inside this rest and this bar's live settings. */
@@ -807,32 +845,11 @@ static void play_step(int step) {
     const int fill = step >= 12 && (bar_cue == CUE_FILL || (phrase_bar == 3 && style == 3 && energy >= 48));
     JamChord chord = current.harmony;
     if (current.turn.enabled && step >= 8) chord = current.turn.chord;
-    else if (!current.turn.enabled && !live_harmony.turn.enabled && (jam_locks & (1u<<KEYS)))
-        chord = jam_resolve(&live_harmony,live_root,phrase_bar);
-    const int root = 36 + chord.root + 12*(live_parts[BASS_OCT]-1);
     unsigned motif = live_harmony.melody, mask = jam_scale_mask(&live_harmony);
-    if (riff & accent) {
-        int degree = step == 7 || step == 10 ? jam_chord_interval(chord, 2) : 0;
-        if (motif && step && ((step + phrase_bar + motif) & 1))
-            degree = jam_chord_interval(chord, 1 + motif % 2);
-        if (step >= 12 && current.riff_bar)
-            degree = bass_ending == RIFF_OCTAVE ? 12 : bass_ending == RIFF_APPROACH ? (chord.quality == MAJOR_CHORD ? -1 : -2) : 0;
-        if (step >= 12 && current.riff_bar && live_parts[BASS_APPROACH])
-            degree = live_parts[BASS_APPROACH] == 2 ? -2 : 0;
-        int scale_root = (chord.root - live_root + 12) % 12;
-        if (degree < 0) {
-            int pitch = (scale_root + 11) % 12;
-            int below = jam_scale_note(mask, scale_degree_below(mask, pitch));
-            degree = -1 - (pitch - below);
-        } else if (degree > 0 && degree < 12 && !(mask & (1u << ((scale_root + degree) % 12)))) {
-            // Keep borrowed-chord accents consonant. A passing note may use the rest of the scale.
-            int third = jam_chord_interval(chord, 1);
-            int other = degree == third ? jam_chord_interval(chord, 2) : third;
-            degree = (mask & (1u << ((scale_root + other) % 12))) ? other : 0;
-        }
+    if ((riff & accent) && !(lock_mask() & (1u<<BASS))) {
+        int root = 36 + chord.root + 12*(live_parts[BASS_OCT]-1);
         int gate = feel ? feels[feel].bass_gate : step == 0 ? 61 : 28;
-        if (feel == FEEL_DANCE && step%8 == 6) degree = 12;
-        hit(BASS, root + degree, step ? 90 : 114, 1+gate*live_parts[BASS_GATE]/64);
+        hit(BASS,root+bass_interval(chord,step,mask),step ? 90 : 114,1+gate*live_parts[BASS_GATE]/64);
     }
     for (int l=0; l<LANES; ++l) {
         if (!(bar_drums[l] & accent)) continue;
