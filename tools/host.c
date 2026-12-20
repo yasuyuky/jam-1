@@ -474,6 +474,27 @@ static void check_bass_approach(void) {
     assert(jam_pitch_step(0,14) == 41);
 }
 
+static void check_locked_harmony(void) {
+    jam_init();
+    jam_knob(VARY,0);
+    jam_start(JAM_LIVE);
+    ticks(5*BAR+1); /* Capture bars 2–5 so the chord changes move to bars 2 and 4. */
+    assert(jam_capture(0,NULL) == JAM_OK);
+    jam_stop();
+    assert(jam_queue(0) == JAM_OK);
+    assert(jam_lock(KEYS) == JAM_OK);
+    assert(jam_queue(JAM_LIVE) == JAM_OK);
+    jam_part_knob(BASS_APPROACH,APPROACH_ON);
+    jam_start(JAM_LIVE);
+    const int roots[] = {38,43,43,38};
+    for (int bar=0; bar<4; ++bar) {
+        ticks(BAR);
+        assert(jam_pitch_step(0,0) == roots[bar]);
+        if (bar == 0) assert(jam_pitch_step(0,14) == 41);
+        if (bar == 2) assert(jam_pitch_step(0,14) == 40);
+    }
+}
+
 static void check_ping_harmony(void) {
     jam_init();
     logged = 0;
@@ -1223,6 +1244,7 @@ int main(int argc, char **argv) {
         check_groove_generate();
         check_borrowed_bass();
         check_bass_approach();
+        check_locked_harmony();
         check_drum_editor();
         assert(hat_tail(0) * 10 < hat_tail(1));
         for (int patch = 2; patch <= 5; ++patch)
