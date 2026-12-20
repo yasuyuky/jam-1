@@ -348,6 +348,7 @@ static void check_ryukyu(void) {
     assert(jam_global_value(G_SCALE, 0) == RYUKYU_SCALE && jam_set.root == 5);
     assert(jam_edit_mask() == ((1 << 0) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 11)));
     jam_part_knob(KEY_ANSWER, ANSWER_MOST);
+    jam_part_knob(BASS_APPROACH, APPROACH_ON);
     logged = 0;
     jam_start(JAM_LIVE);
     ticks(PHRASE);
@@ -385,6 +386,7 @@ static void check_custom_scale(void) {
     assert(jam_set.root == 5 && jam_edit_mask() == (initial ^ (1 << 3)));
 
     jam_part_knob(KEY_ANSWER, ANSWER_MOST);
+    jam_part_knob(BASS_APPROACH, APPROACH_ON);
     jam_start(JAM_LIVE);
     ticks(1);
     for (int i = 0; i < 12; ++i)
