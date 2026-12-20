@@ -77,6 +77,7 @@ On **Lead Timing**, turn K1 (**Repeat** in the browser) to choose **1/2x** (2 ba
 
 ### Change the feel of a performance
 
+- Turn Lead on with **ARP** and white key 1. On **Pings**, set **Answer** to **Most** and **Reply** on Ping Tone to **Copy**. Listen for the chords thinning to two notes behind the tune and its replies, then opening up in the gaps. In the opening Dm9–G13 vamp, the lower F stays put while C moves down to B. The **Voices** setting on Voicing still limits the number of notes.
 - On **Global Groove**, turn ALGORITHM or choose **Band feel** in the browser. Try **Half-time**, **Funk** and **Four-floor** with the Lead from A locked. The bass, drum and chord patterns switch on the next live bar. **Classic** plays the original groove.
 - During Live, tap Groove white key **8** for a one-bar **Break**, or **9** for a **Fill**. The latest cue starts at the next downbeat. A break features Lead and locked parts. A fill adds a snare roll and clap on the last beat. REC captures the result.
 - On **Lead Timing**, press **EDIT + REC**, play two to four notes within two bars, release the last note, then press **EDIT + REC** again. In the browser use **Learn motif**, the note buttons and **Use motif**. Try a short D, a rest, then F. **New ending** keeps your opening. **New phrase** returns to generated openings.
