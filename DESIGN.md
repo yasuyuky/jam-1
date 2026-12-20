@@ -30,6 +30,8 @@ The Jam screen has four knobs. **Pulse** moves the groove from funk toward four 
 
 A locked part keeps its events and sound from the original take. All three parts follow the same harmony and position in the phrase, so a fresh keyboard line can still land with the bass.
 
+On an approach ending, use the last bass attack on beat four of the second riff bar. Choose a scale note adjacent to the next bar's root, preferring motion from the current root toward the next when both neighbors are equally close. Use the active progression through the loop boundary, including Hold and written chords. With Keys locked, both the current harmony and the destination come from the captured bars. Keep rests intact.
+
 The arrangement evolves in four-bar phrases. The band usually holds a groove for two passes. On the third, the keys might answer the riff or drop out to feature the bass. The drums cue the return. Low Energy favors dropping parts out. High Energy favors opening the hats and driving the groove forward. Turning Vary all the way down holds the current arrangement. A sixteen-bar passage could introduce the riff, repeat it, bring in a keyboard response, then break and return.
 
 ## What a take records
