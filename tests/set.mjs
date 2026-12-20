@@ -722,6 +722,27 @@ function finishTake(c, slot=0) {
   return snapshot(c);
 }
 
+function chordAt(keys,tick) {
+  return keys.events.filter(e=>e.status===0x91 && e.tick===tick).map(e=>e.data[0]).sort((a,b)=>a-b);
+}
+
+test("standalone Pings keep the full accompaniment with Lead off or locked to silence",()=>{
+  const c=browserEngine();
+  c.jam_part_knob(c.jam_page_control(5,0),3);
+  c.action(0,0);
+  finishTake(c);
+  c.action(2,0);
+  assert.equal(c.action(3,4),0);
+  c.action(2,-1);
+  c.jam_lead_toggle();
+  c.action(0,0);
+  const [,,,keys]=parseMidi(midiFile(finishTake(c,1)));
+  for (const start of [0,1536]) {
+    assert(keys.events.some(e=>e.status===0x92 && e.tick===start+27));
+    assert.deepEqual(chordAt(keys,start+48),[60,64,65,69]);
+  }
+});
+
 test("three band feels place bass and snare differently over the same locked Lead",()=>{
   const source=browserEngine();
   learnPair(source);
