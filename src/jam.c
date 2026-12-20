@@ -5,7 +5,7 @@ uint32_t jam_bar;
 uint16_t jam_tick;
 uint8_t jam_playing, jam_dirty, jam_locks, jam_tempo;
 int jam_mode, jam_pending, jam_source;
-enum { NO_QUEUE = -2, HISTORY = 9, CARRIES = 13 };
+enum { NO_QUEUE = -2, NO_NOTE = 128, HISTORY = 9, CARRIES = 13 };
 enum { RIFF_REPEAT, RIFF_REST, RIFF_OCTAVE, RIFF_APPROACH };
 typedef struct {
     JamBar state;
@@ -27,14 +27,15 @@ static uint8_t live_root, bar_swing;
 
 static const JamTake *playing_take;
 static JamLeadPhrase lead_phrase;
-static uint32_t lead_until, window_variation;
+static uint32_t lead_until, ping_until, window_variation;
 static int lead_window, planned_repeat, double_pending;
 static unsigned lead_cursor;
-static uint8_t lead_locked;
+static uint8_t lead_locked, lead_present;
 static uint32_t lead_opening, lead_ending;
 static uint8_t lead_motion, lead_cycle_active;
 static uint16_t lead_room[16];
 static uint16_t lead_accents;
+static uint8_t next_lead[16], ping_note, shell_low;
 static uint8_t pending_cue, bar_cue;
 static struct {
     uint32_t last_tick, spacing, due;
@@ -349,7 +350,7 @@ void jam_start(int mode) {
         return;
     jam_stop();
     filled = 0;
-    next_tick = lead_until = 0;
+    next_tick = lead_until = ping_until = 0;
     double_pending = lead_window = 0;
     jam_bar = jam_tick = order_pos = phrase_bar = style = 0;
     bass_ending = RIFF_REPEAT;
@@ -427,18 +428,21 @@ static unsigned lock_mask(void) { return jam_mode == JAM_LIVE ? (jam_locks & 7u)
 static void plan_lead_space(const JamTake *take) {
     const JamEvent *notes = lead_locked && take ? take->events : lead_phrase.notes;
     int count = lead_locked ? (take ? take->count : 0) : live_parts[LEAD_ON] ? lead_phrase.count : 0;
+    int transpose = lead_locked ? 0 : 12*(live_parts[LEAD_REGISTER]-1);
     int first = -1, last = -1;
     for (int i=0; i<count; ++i) {
         if (notes[i].part != LEAD) continue;
         if (first < 0) first = i;
         last = i;
     }
+    lead_present = first >= 0;
     int n = first;
     lead_accents = 0;
     for (int step=0; step<16; ++step) {
         int pos = (lead_locked ? 0 : lead_window) + phrase_bar*BAR + step*24 + (step%2 ? bar_swing : 0);
         while (n >= 0 && n <= last && (notes[n].part != LEAD || notes[n].tick < pos)) ++n;
         int upcoming = n >= 0 && n <= last;
+        next_lead[step] = upcoming ? notes[n].note+transpose : NO_NOTE;
         lead_room[step] = upcoming ? notes[n].tick-pos : last < 0 ? PHRASE : (lead_locked ? 0 : lead_window)+PHRASE-pos;
         if (upcoming && notes[n].tick == pos && (n == first || n == last))
             lead_accents |= 1u << step;
@@ -515,6 +519,7 @@ static void bar_start(int cut) {
     if (!phrase_bar && jam_mode == JAM_LIVE) {
         live_harmony = jam_set.harmony;
         live_root = jam_set.root;
+        shell_low = 53; /* Start each phrase near F3, including on a repeat. */
         applied[PULSE] = jam_knobs[PULSE];
         applied[VARY] = jam_knobs[VARY];
         int repeat = jam_set.parts[LEAD_REPEAT];
@@ -682,6 +687,10 @@ static void bar_start(int cut) {
 }
 
 static void sound_event(JamEvent e) {
+    if (e.ping) {
+        ping_note = e.note;
+        ping_until = next_tick + e.length;
+    }
     if (e.part == LEAD) {
         lead_until = next_tick + e.length;
         reply.first = reply.last;
@@ -728,6 +737,65 @@ static void answer_lead(int room) {
     reply.due = next_tick+reply.spacing;
     reply.answered = 1;
     sound_event(first);
+}
+
+static int melody_note(int step, int gate) {
+    if (!lead_present) return NO_NOTE;
+    int pitch = next_tick < lead_until ? reply.last : NO_NOTE;
+    if (lead_room[step] < gate && next_lead[step] < pitch) pitch = next_lead[step];
+    if (next_tick < ping_until && ping_note < pitch) pitch = ping_note;
+    if (reply.due && reply.due < next_tick+gate && reply.second.note < pitch) pitch = reply.second.note;
+    return pitch;
+}
+
+/* Keep the third and seventh under the melody. Triads use the root and third. */
+static void shell_voicing(JamChord chord, int melody, int notes[2]) {
+    int a = chord.extension == TRIAD ? 0 : 1;
+    int b = chord.extension == TRIAD ? 1 : 3;
+    int low = 48 + (chord.root + jam_chord_interval(chord,a))%12;
+    int high = 48 + (chord.root + jam_chord_interval(chord,b))%12;
+    if (melody >= 48 && low >= melody) low -= 12;
+    if (melody >= 48 && high >= melody) high -= 12;
+    if (low > high) {
+        int swap = low;
+        low = high;
+        high = swap;
+    }
+    /* Choose the inversion with the smaller leap in the lower voice. */
+    if (low+12 < melody && shell_low-low > high-shell_low) {
+        notes[0] = high;
+        notes[1] = low+12;
+    } else {
+        notes[0] = low;
+        notes[1] = high;
+    }
+    shell_low = notes[0];
+}
+
+static void play_chord(JamChord chord, int step, int gate) {
+    if (lock_mask() & (1u<<KEYS)) return;
+    int voices = live_parts[CH_VOICES];
+    int melody = melody_note(step,gate);
+    int notes[4];
+    if (chord.quality == ROOT_CHORD) voices = 1;
+    if (chord.quality == FIFTH_CHORD && voices > 2) voices = 2;
+    if (chord.extension == TRIAD && voices > 3) voices = 3;
+    if (melody != NO_NOTE) {
+        if (voices > 2) voices = 2;
+        shell_voicing(chord,melody,notes);
+    } else {
+        for (int n=0; n<voices; ++n) {
+            int voice = chord.extension >= NINTH && n == 0 ? 4 : n;
+            notes[n] = 60 + (chord.root + jam_chord_interval(chord,voice))%12;
+        }
+        if (live_harmony.melody) notes[live_harmony.melody % voices] -= 12;
+    }
+    for (int n=0; n<voices; ++n) {
+        int note = notes[n] + 12*(live_parts[CH_REGISTER]-1);
+        if (n < live_parts[CH_INV]) note += 12;
+        if (n & 1) note += 12*live_parts[CH_SPREAD];
+        hit(KEYS,note,melody == NO_NOTE ? 73+n*3 : 69+n*5,gate);
+    }
 }
 
 static void play_step(int step) {
@@ -781,23 +849,10 @@ static void play_step(int step) {
         if ((int)step_hash(phrase_bar,step) < (density < 0 ? -density : density)*3)
             comp = density > 0;
         if (comp && live_parts[CH_DENSITY] && !(lead_accents & accent)) {
-            int voices = live_parts[CH_VOICES];
-            if (chord.quality == ROOT_CHORD) voices = 1;
-            if (chord.quality == FIFTH_CHORD && voices > 2) voices = 2;
-            if (chord.extension == TRIAD && voices > 3) voices = 3;
             int length = pulse >= 80 ? 16 : step == 14 && energy < 78 ? 60 : 32;
             if (feel == FEEL_FUNK) length = 16;
             if (feel == FEEL_HALF) length = 72;
-            for (int n = 0; n < voices; ++n) {
-                int voice = n;
-                if (chord.extension >= NINTH && n == 0) voice = 4;
-                int note = 60 + (chord.root + jam_chord_interval(chord,voice))%12;
-                note += 12*(live_parts[CH_REGISTER]-1);
-                if (n < live_parts[CH_INV]) note += 12;
-                if ((n & 1) && live_parts[CH_SPREAD]) note += 12*live_parts[CH_SPREAD];
-                if (motif && (unsigned)n == motif % voices) note -= 12;
-                hit(KEYS,note,73+n*3,1+(length-1)*live_parts[CH_GATE]/64);
-            }
+            play_chord(chord,step,1+(length-1)*live_parts[CH_GATE]/64);
         } else if (step % (8 >> live_parts[PING_DIV]) == 1 && live_parts[KEY_ANSWER] != ANSWER_OFF) {
             int answer = live_parts[KEY_ANSWER];
             int answer_bar = current.riff_bar && (style == 2 || answer >= ANSWER_MORE);
@@ -847,7 +902,7 @@ void jam_clock(void) {
             cut = 1;
         if (cut) {
             jam_release();
-            lead_until = 0;
+            lead_until = ping_until = 0;
         }
         if (jam_mode == JAM_LIVE) jam_tempo = jam_set.bpm;
         bar_start(cut);
