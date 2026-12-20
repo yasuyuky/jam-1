@@ -703,10 +703,10 @@ test("a fully muted set starts silently from Live, a take or the order",()=>{
 function reachBar(c, bar, tick=0) {
   while (c.status(1)<bar || (c.status(1)===bar && c.status(2)<tick)) c.render(128);
 }
-function learnPair(c) {
+function learnPair(c,spacing=250) {
   c.jam_global_edit(0,0,120);
   c.jam_learn_begin();
-  for (const [note,time] of [[62,1000],[65,1250]]) {
+  for (const [note,time] of [[62,1000],[65,1000+spacing]]) {
     c.jam_learn_key(note,1,time);
     c.jam_learn_key(note,0,time+125);
   }
@@ -767,6 +767,18 @@ test("chords leave space for sustained Lead and Pings, then open up in the rests
   const [,,,locked]=parseMidi(midiFile(finishTake(c,1)));
   assert.deepEqual(chordAt(locked,1536+48),[53,60]);
   assert.deepEqual(chordAt(locked,1536+1152+48),[62,64,65,71]);
+});
+
+test("an upcoming learned note only thins a chord whose gate reaches it",()=>{
+  for (const gate of [64,1]) {
+    const c=browserEngine();
+    learnPair(c,375);
+    c.jam_part_knob(c.jam_page_control(0,2),gate);
+    c.action(0,0);
+    const [,,,keys]=parseMidi(midiFile(finishTake(c)));
+    assert.deepEqual(chordAt(keys,48),gate===64 ? [53,60] : [60,64,65,69]);
+    assert.deepEqual(chordAt(keys,144),[60,64,65,69]);
+  }
 });
 
 test("three band feels place bass and snare differently over the same locked Lead",()=>{
