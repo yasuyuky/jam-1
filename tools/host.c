@@ -440,6 +440,38 @@ static void check_borrowed_bass(void) {
     assert(accents == 2);
 }
 
+static void check_bass_approach(void) {
+    for (int mode=APPROACH_AUTO; mode<=APPROACH_ON; ++mode) {
+        jam_init();
+        jam_mix_seed(0x40000000u); /* A pass with an approach in Auto. */
+        jam_knob(VARY,mode == APPROACH_AUTO ? 127 : 0);
+        jam_part_knob(BASS_APPROACH,mode);
+        jam_start(JAM_LIVE);
+        ticks(2*BAR);
+        assert(jam_pitch_step(0,14) == (mode == APPROACH_OFF ? 38 : 41)); /* F to G */
+        ticks(1);
+        assert(jam_pitch_step(0,0) == 43);
+        ticks(2*BAR-1);
+        assert(jam_pitch_step(0,14) == (mode == APPROACH_OFF ? 43 : 40)); /* E to D */
+        ticks(1);
+        assert(jam_pitch_step(0,0) == 38);
+    }
+
+    jam_init();
+    jam_knob(VARY,0);
+    jam_part_knob(BASS_APPROACH,APPROACH_ON);
+    jam_global_edit(G_CHORD_ROOT,2,3); /* Written Eb between D and E. */
+    jam_start(JAM_LIVE);
+    ticks(BAR);
+    jam_global_edit(G_CHORD_ROOT,2,7);
+    ticks(BAR);
+    assert(jam_pitch_step(0,14) == 38);
+    ticks(1);
+    assert(jam_pitch_step(0,0) == 39);
+    ticks(PHRASE-1);
+    assert(jam_pitch_step(0,14) == 41);
+}
+
 static void check_ping_harmony(void) {
     jam_init();
     logged = 0;
@@ -1188,6 +1220,7 @@ int main(int argc, char **argv) {
         check_lead_repeat();
         check_groove_generate();
         check_borrowed_bass();
+        check_bass_approach();
         check_drum_editor();
         assert(hat_tail(0) * 10 < hat_tail(1));
         for (int patch = 2; patch <= 5; ++patch)
