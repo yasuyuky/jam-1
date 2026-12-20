@@ -348,6 +348,7 @@ static void check_ryukyu(void) {
     assert(jam_global_value(G_SCALE, 0) == RYUKYU_SCALE && jam_set.root == 5);
     assert(jam_edit_mask() == ((1 << 0) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 11)));
     jam_part_knob(KEY_ANSWER, ANSWER_MOST);
+    jam_part_knob(BASS_APPROACH, APPROACH_ON);
     logged = 0;
     jam_start(JAM_LIVE);
     ticks(PHRASE);
@@ -385,6 +386,7 @@ static void check_custom_scale(void) {
     assert(jam_set.root == 5 && jam_edit_mask() == (initial ^ (1 << 3)));
 
     jam_part_knob(KEY_ANSWER, ANSWER_MOST);
+    jam_part_knob(BASS_APPROACH, APPROACH_ON);
     jam_start(JAM_LIVE);
     ticks(1);
     for (int i = 0; i < 12; ++i)
@@ -438,6 +440,59 @@ static void check_borrowed_bass(void) {
         }
     }
     assert(accents == 2);
+}
+
+static void check_bass_approach(void) {
+    for (int mode=APPROACH_AUTO; mode<=APPROACH_ON; ++mode) {
+        jam_init();
+        jam_mix_seed(0x40000000u); /* A pass with an approach in Auto. */
+        jam_knob(VARY,mode == APPROACH_AUTO ? 127 : 0);
+        jam_part_knob(BASS_APPROACH,mode);
+        jam_start(JAM_LIVE);
+        ticks(2*BAR);
+        assert(jam_pitch_step(0,14) == (mode == APPROACH_OFF ? 38 : 41)); /* F to G */
+        ticks(1);
+        assert(jam_pitch_step(0,0) == 43);
+        ticks(2*BAR-1);
+        assert(jam_pitch_step(0,14) == (mode == APPROACH_OFF ? 43 : 40)); /* E to D */
+        ticks(1);
+        assert(jam_pitch_step(0,0) == 38);
+    }
+
+    jam_init();
+    jam_knob(VARY,0);
+    jam_part_knob(BASS_APPROACH,APPROACH_ON);
+    jam_global_edit(G_CHORD_ROOT,2,3); /* Written Eb between D and E. */
+    jam_start(JAM_LIVE);
+    ticks(BAR);
+    jam_global_edit(G_CHORD_ROOT,2,7);
+    ticks(BAR);
+    assert(jam_pitch_step(0,14) == 38);
+    ticks(1);
+    assert(jam_pitch_step(0,0) == 39);
+    ticks(PHRASE-1);
+    assert(jam_pitch_step(0,14) == 41);
+}
+
+static void check_locked_harmony(void) {
+    jam_init();
+    jam_knob(VARY,0);
+    jam_start(JAM_LIVE);
+    ticks(5*BAR+1); /* Capture bars 2–5 so the chord changes move to bars 2 and 4. */
+    assert(jam_capture(0,NULL) == JAM_OK);
+    jam_stop();
+    assert(jam_queue(0) == JAM_OK);
+    assert(jam_lock(KEYS) == JAM_OK);
+    assert(jam_queue(JAM_LIVE) == JAM_OK);
+    jam_part_knob(BASS_APPROACH,APPROACH_ON);
+    jam_start(JAM_LIVE);
+    const int roots[] = {38,43,43,38};
+    for (int bar=0; bar<4; ++bar) {
+        ticks(BAR);
+        assert(jam_pitch_step(0,0) == roots[bar]);
+        if (bar == 0) assert(jam_pitch_step(0,14) == 41);
+        if (bar == 2) assert(jam_pitch_step(0,14) == 40);
+    }
 }
 
 static void check_ping_harmony(void) {
@@ -1188,6 +1243,8 @@ int main(int argc, char **argv) {
         check_lead_repeat();
         check_groove_generate();
         check_borrowed_bass();
+        check_bass_approach();
+        check_locked_harmony();
         check_drum_editor();
         assert(hat_tail(0) * 10 < hat_tail(1));
         for (int patch = 2; patch <= 5; ++patch)
